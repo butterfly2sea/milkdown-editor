@@ -24,6 +24,7 @@ import { preserveSourceBlocks } from './source-preserve';
 import { codeBlockMultiCursorExtensions } from './cm-multi-cursor';
 import { createMultiCursorPlugin } from './plugins/multi-cursor';
 import { createLinkClickPlugin } from './plugins/link-click';
+import { createLinkCompletionPlugin } from './link-completion';
 import type { ImageStorageMode } from './image-storage';
 import { markCodeBlockCopied, trackCodeBlockCopyClicks } from './code-block-copy';
 
@@ -128,6 +129,7 @@ export async function createEditor(
   crepe.editor.use($prose(() => createSearchPlugin()));
   crepe.editor.use($prose(() => createClipboardContextMenuPlugin()));
   crepe.editor.use($prose(() => createLinkClickPlugin()));
+  crepe.editor.use($prose(() => createLinkCompletionPlugin()));
   crepe.editor.use($prose(() => createImagePasteDropPlugin(
     getCurrentFilePath,
     getImageStorageMode,

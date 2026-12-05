@@ -4,6 +4,7 @@
 // can only ever hold a single selection, so multi-cursor and column selection
 // were physically impossible there, and the find bar had nothing to drive.
 
+import { linkCompletionExtension } from './link-completion';
 import {
   Compartment,
   EditorSelection,
@@ -132,6 +133,7 @@ export class SourceEditor {
       multiCursorSupport,
       // Ctrl/Cmd+click a link to open it in the system browser.
       cmLinkClick,
+      linkCompletionExtension(),
       keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
       EditorView.updateListener.of((update) => {
         if (update.docChanged && !this.applyingValue) {

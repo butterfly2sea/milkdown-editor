@@ -17,6 +17,7 @@ import { FileManager } from '../file/fs';
 import { WorkspaceController } from '../workspace/controller';
 import { installTreeActions } from '../workspace/tree-actions';
 import { installKnowledgeViews } from '../workspace/knowledge-views';
+import { setLinkCandidateSource } from '../editor/link-completion';
 import { quickOpen as rankQuickOpen, searchText } from '../workspace/search';
 import { chooseRemoteWorkspace, prepareRemote, reconnect } from '../workspace/remote';
 import { addRecentFile, addRecentWorkspace, listRecent, removeRecent, type RecentItem } from '../workspace/recent';
@@ -714,6 +715,16 @@ export class AppCoordinator {
     fileManager.setBaseContent(newContent, editor.getMarkdown());
     markEditorReady();
   };
+
+  setLinkCandidateSource(() => {
+    const workspace = workspaces.current;
+    const docPath = getCurrentFilePath();
+    if (!workspace || !docPath || !workspace.contains(docPath)) return null;
+    const candidates = [...workspace.index.files.values()]
+      .filter((f) => !f.isDir)
+      .map((f) => ({ path: f.path, label: workspace.index.docs.get(f.path)?.title ?? f.name }));
+    return { candidates, docPath };
+  });
 
   const refreshKnowledgeViews = installKnowledgeViews({
     sidebarTabs,
