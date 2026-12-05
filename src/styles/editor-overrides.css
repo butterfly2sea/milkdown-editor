@@ -613,3 +613,16 @@
 .frontmatter-card__badge[data-key="status"][data-type="published"],
 .frontmatter-card__badge[data-key="verdict"][data-type="keep"],
 .frontmatter-card__badge[data-key="verdict"][data-type="confirmed"] { background: rgba(16,185,129,0.12); color: #047857; border-color: rgba(16,185,129,0.25); }
+
+/* Inline video for `![](x.mp4)`; the image node it comes from stays in the
+   document (and the Markdown) but is not drawn. */
+.md-video-source img,
+.md-video-source .image-wrapper,
+.md-video-source .image-edit { display: none !important; }
+.md-video { display: block; margin: 8px 0; }
+.md-video video { width: 100%; max-height: 70vh; border-radius: 6px; background: #000; }
+.video-timestamp {
+  color: var(--accent, #0366d6);
+  cursor: pointer;
+  text-decoration: underline dotted;
+}

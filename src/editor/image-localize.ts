@@ -45,6 +45,18 @@ function insertImageBlocks(view: EditorView, sources: string[], pos?: number): b
   return true;
 }
 
+/** A URL the webview can load for a stored image or video source: remote and
+ *  inline sources as they are, workspace paths through their storage (the
+ *  asset protocol locally, the authenticated `mdav` proxy for WebDAV). */
+export function toDisplayUrl(url: string, mdPath: string | null): string {
+  if (!url) return url;
+  if (/^(https?:|data:|blob:|asset:|mdav:)/i.test(url)) return url;
+  if (!isTauri()) return url;
+  const abs = resolveLocalPath(url, mdPath);
+  if (!abs) return url;
+  return hasStorageFor(abs) ? storageFor(abs).displayUrl(abs) : convertFileSrc(abs);
+}
+
 /** Config for Crepe's ImageBlock feature. */
 export function buildImageBlockConfig(
   getPath: () => string | null,
@@ -55,15 +67,7 @@ export function buildImageBlockConfig(
     return fileToSrc(file, getPath, getMode, onUrlUploadRequired);
   };
 
-  const proxyDomURL = (url: string): string => {
-    if (!url) return url;
-    // Remote / data / already-converted URLs display as-is.
-    if (/^(https?:|data:|blob:|asset:)/i.test(url)) return url;
-    if (!isTauri()) return url;
-    const abs = resolveLocalPath(url, getPath());
-    if (!abs) return url;
-    return hasStorageFor(abs) ? storageFor(abs).displayUrl(abs) : convertFileSrc(abs);
-  };
+  const proxyDomURL = (url: string): string => toDisplayUrl(url, getPath());
 
   return { onUpload, blockOnUpload: onUpload, inlineOnUpload: onUpload, proxyDomURL };
 }
