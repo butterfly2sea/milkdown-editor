@@ -33,6 +33,7 @@ const MENU_LANG_EN: &str = "menu-lang-en";
 const MENU_LANG_ZH: &str = "menu-lang-zh";
 const MENU_SETTINGS: &str = "menu-settings";
 const MENU_ABOUT: &str = "menu-about";
+const MENU_ANNOTATION: &str = "menu-annotation";
 const MENU_GITEA_HISTORY: &str = "menu-gitea-history";
 const MENU_WORKSPACE_SETTINGS: &str = "menu-workspace-settings";
 const MENU_DAILY_NOTE: &str = "menu-daily-note";
@@ -71,6 +72,7 @@ struct MenuLabels {
     menu_image_url: String,
     menu_sync_file: String,
     menu_mark_sync: String,
+    menu_annotation: String,
     menu_gitea_history: String,
     menu_workspace_settings: String,
     menu_daily_note: String,
@@ -150,6 +152,7 @@ fn build_menu_with_labels(
         .item(&MenuItemBuilder::with_id("find", &labels.menu_find).accelerator("CmdOrCtrl+F").build(app)?)
         .item(&MenuItemBuilder::with_id("find-replace", &labels.menu_find_replace).accelerator("CmdOrCtrl+H").build(app)?)
         .item(&MenuItemBuilder::with_id("search-workspace", &labels.menu_search_workspace).accelerator("CmdOrCtrl+Shift+F").build(app)?)
+        .item(&MenuItemBuilder::with_id("annotation", &labels.menu_annotation).accelerator("CmdOrCtrl+Shift+M").build(app)?)
         .build()?;
 
     let lang_submenu = SubmenuBuilder::new(app, "Language / 语言")
@@ -233,6 +236,7 @@ fn default_labels() -> MenuLabels {
         menu_image_url: "Online URLs".into(),
         menu_sync_file: "Sync Current File".into(),
         menu_mark_sync: "Mark for Sync".into(),
+        menu_annotation: "Go to My Notes".into(),
         menu_gitea_history: "View History in Gitea".into(),
         menu_workspace_settings: "Workspace Settings...".into(),
         menu_daily_note: "Today's Note".into(),
@@ -345,6 +349,7 @@ fn menu_event_name(id: &str) -> Option<&'static str> {
         "lang-zh" => Some(MENU_LANG_ZH),
         "settings" => Some(MENU_SETTINGS),
         "about" => Some(MENU_ABOUT),
+        "annotation" => Some(MENU_ANNOTATION),
         "gitea-history" => Some(MENU_GITEA_HISTORY),
         "workspace-settings" => Some(MENU_WORKSPACE_SETTINGS),
         "daily-note" => Some(MENU_DAILY_NOTE),

@@ -302,10 +302,12 @@ export interface Locale {
   workspaceSettingsGiteaInvalid: string;
   giteaNotConfigured: string;
   giteaNotInWorkspace: string;
+  annotationHeading: string;
   dailyNoteFailed: string;
   menuDailyNote: string;
   menuWorkspaceSettings: string;
   menuGiteaHistory: string;
+  menuAnnotation: string;
 }
 
 export const en: Locale = {
@@ -554,10 +556,12 @@ export const en: Locale = {
   workspaceSettingsGiteaInvalid: 'The Gitea URL must start with http(s)://',
   giteaNotConfigured: 'Set the Gitea repository URL in File → Workspace Settings first',
   giteaNotInWorkspace: 'This document is not part of the open workspace',
+  annotationHeading: 'My Notes',
   dailyNoteFailed: 'Could not create today\'s note',
   menuDailyNote: 'Today\'s Note',
   menuWorkspaceSettings: 'Workspace Settings...',
   menuGiteaHistory: 'View History in Gitea',
+  menuAnnotation: 'Go to My Notes',
 };
 
 export const zh: Locale = {
@@ -806,10 +810,12 @@ export const zh: Locale = {
   workspaceSettingsGiteaInvalid: 'Gitea 地址需以 http(s):// 开头',
   giteaNotConfigured: '请先在“文件 → 工作区设置…”中填写 Gitea 仓库地址',
   giteaNotInWorkspace: '当前文档不在已打开的工作区中',
+  annotationHeading: '我的批注',
   dailyNoteFailed: '无法创建今日笔记',
   menuDailyNote: '今日笔记',
   menuWorkspaceSettings: '工作区设置…',
   menuGiteaHistory: '在 Gitea 查看历史',
+  menuAnnotation: '跳到我的批注',
 };
 
 export const locales: Record<string, Locale> = { en, zh };

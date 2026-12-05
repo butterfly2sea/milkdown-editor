@@ -6,6 +6,8 @@ import { openLocalPath } from '../editor/link-open';
 import { findHeadingIndex, resolveDocLink, setDocLinkHandler } from '../editor/doc-link';
 import { DocHistory, type DocLocation } from './doc-history';
 import { EditorSelection } from '@codemirror/state';
+import { editorViewCtx } from '@milkdown/kit/core';
+import { TextSelection } from '@milkdown/kit/prose/state';
 import { ZoomController } from '../editor/zoom';
 import { SidebarTabs } from '../sidebar/sidebar-tabs';
 import { installSidebarResize } from '../sidebar/sidebar-resize';
@@ -20,6 +22,7 @@ import { installKnowledgeViews } from '../workspace/knowledge-views';
 import { setLinkCandidateSource } from '../editor/link-completion';
 import { editWorkspaceSettings, ensureDailyNote, giteaHistoryUrl } from '../workspace/workspace-actions';
 import { getWorkspaceSettings } from '../workspace/settings';
+import { locales } from '../i18n/locales';
 import { quickOpen as rankQuickOpen, searchText } from '../workspace/search';
 import { chooseRemoteWorkspace, prepareRemote, reconnect } from '../workspace/remote';
 import { addRecentFile, addRecentWorkspace, listRecent, removeRecent, type RecentItem } from '../workspace/recent';
@@ -1251,6 +1254,39 @@ export class AppCoordinator {
     };
   }
 
+  /** Jump to the "My Notes" section, appending it when the document has none.
+   *  Both languages' spelling count, so switching the UI language does not
+   *  start a second section. */
+  const goToAnnotations = () => {
+    if (!getCurrentFilePath() && !isUnsaved()) return;
+    const names = [...new Set([i18n.t.annotationHeading, ...Object.values(locales).map((l) => l.annotationHeading)])];
+    const headings = documentHeadings();
+    const found = headings.findIndex((h) => names.includes(h.text.trim()));
+    if (found !== -1) {
+      headings[found].scrollTo();
+      return;
+    }
+    const content = getContent().replace(/\s*$/, '');
+    const next = `${content}\n\n## ${i18n.t.annotationHeading}\n\n`;
+    if (sourceEditor.isVisible) {
+      const view = sourceEditor.view;
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: next }, selection: { anchor: next.length }, scrollIntoView: true });
+      view.focus();
+      return;
+    }
+    editor.setMarkdown(next, { addToHistory: true });
+    requestAnimationFrame(() => {
+      const after = documentHeadings();
+      const index = after.findIndex((h) => names.includes(h.text.trim()));
+      if (index !== -1) after[index].scrollTo();
+      editor.crepe.editor.action((ctx) => {
+        const view = ctx.get(editorViewCtx);
+        view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)).scrollIntoView());
+        view.focus();
+      });
+    });
+  };
+
   // -- Keyboard shortcuts --
 
   const shortcutManager = new ShortcutManager({
@@ -1401,6 +1437,7 @@ export class AppCoordinator {
         [MenuEvents.DAILY_NOTE]: () => { void openDailyNote(); },
         [MenuEvents.WORKSPACE_SETTINGS]: () => { void openWorkspaceSettings(); },
         [MenuEvents.GITEA_HISTORY]: () => { void openGiteaHistory(); },
+        [MenuEvents.ANNOTATION]: () => goToAnnotations(),
         [MenuEvents.QUICK_OPEN]: () => { void showQuickOpen(); },
         [MenuEvents.SEARCH_WORKSPACE]: () => { void showWorkspaceSearch(); },
         [MenuEvents.SAVE]: () => saveFile(),
