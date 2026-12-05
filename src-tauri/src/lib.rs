@@ -33,6 +33,9 @@ const MENU_LANG_EN: &str = "menu-lang-en";
 const MENU_LANG_ZH: &str = "menu-lang-zh";
 const MENU_SETTINGS: &str = "menu-settings";
 const MENU_ABOUT: &str = "menu-about";
+const MENU_GITEA_HISTORY: &str = "menu-gitea-history";
+const MENU_WORKSPACE_SETTINGS: &str = "menu-workspace-settings";
+const MENU_DAILY_NOTE: &str = "menu-daily-note";
 const MENU_SEARCH_WORKSPACE: &str = "menu-search-workspace";
 const MENU_QUICK_OPEN: &str = "menu-quick-open";
 const MENU_SAVE_WORKSPACE_FILE: &str = "menu-save-workspace-file";
@@ -68,6 +71,9 @@ struct MenuLabels {
     menu_image_url: String,
     menu_sync_file: String,
     menu_mark_sync: String,
+    menu_gitea_history: String,
+    menu_workspace_settings: String,
+    menu_daily_note: String,
     menu_search_workspace: String,
     menu_quick_open: String,
     menu_open_recent: String,
@@ -92,11 +98,14 @@ fn build_menu_with_labels(
         .item(&MenuItemBuilder::with_id("new", &labels.menu_new).accelerator("CmdOrCtrl+N").build(app)?)
         .item(&MenuItemBuilder::with_id("open", &labels.menu_open).accelerator("CmdOrCtrl+O").build(app)?)
         .item(&MenuItemBuilder::with_id("open-recent", &labels.menu_open_recent).build(app)?)
+        .item(&MenuItemBuilder::with_id("daily-note", &labels.menu_daily_note).accelerator("CmdOrCtrl+Shift+D").build(app)?)
         .item(&MenuItemBuilder::with_id("quick-open", &labels.menu_quick_open).accelerator("CmdOrCtrl+P").build(app)?)
         .item(&MenuItemBuilder::with_id("open-folder", &labels.menu_open_folder).build(app)?)
         .item(&MenuItemBuilder::with_id("open-remote-workspace", &labels.menu_open_remote_workspace).build(app)?)
         .item(&MenuItemBuilder::with_id("save-workspace-file", &labels.menu_save_workspace_file).build(app)?)
+        .item(&MenuItemBuilder::with_id("workspace-settings", &labels.menu_workspace_settings).build(app)?)
         .item(&MenuItemBuilder::with_id("reveal-file", &labels.menu_reveal_file).build(app)?)
+        .item(&MenuItemBuilder::with_id("gitea-history", &labels.menu_gitea_history).build(app)?)
         .separator()
         .item(&MenuItemBuilder::with_id("save", &labels.menu_save).accelerator("CmdOrCtrl+S").build(app)?)
         .item(&MenuItemBuilder::with_id("save-as", &labels.menu_save_as).accelerator("CmdOrCtrl+Shift+S").build(app)?)
@@ -224,6 +233,9 @@ fn default_labels() -> MenuLabels {
         menu_image_url: "Online URLs".into(),
         menu_sync_file: "Sync Current File".into(),
         menu_mark_sync: "Mark for Sync".into(),
+        menu_gitea_history: "View History in Gitea".into(),
+        menu_workspace_settings: "Workspace Settings...".into(),
+        menu_daily_note: "Today's Note".into(),
         menu_search_workspace: "Search in Workspace...".into(),
         menu_quick_open: "Quick Open...".into(),
         menu_save_workspace_file: "Save Workspace File...".into(),
@@ -333,6 +345,9 @@ fn menu_event_name(id: &str) -> Option<&'static str> {
         "lang-zh" => Some(MENU_LANG_ZH),
         "settings" => Some(MENU_SETTINGS),
         "about" => Some(MENU_ABOUT),
+        "gitea-history" => Some(MENU_GITEA_HISTORY),
+        "workspace-settings" => Some(MENU_WORKSPACE_SETTINGS),
+        "daily-note" => Some(MENU_DAILY_NOTE),
         "search-workspace" => Some(MENU_SEARCH_WORKSPACE),
         "quick-open" => Some(MENU_QUICK_OPEN),
         "save-workspace-file" => Some(MENU_SAVE_WORKSPACE_FILE),

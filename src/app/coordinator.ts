@@ -18,6 +18,8 @@ import { WorkspaceController } from '../workspace/controller';
 import { installTreeActions } from '../workspace/tree-actions';
 import { installKnowledgeViews } from '../workspace/knowledge-views';
 import { setLinkCandidateSource } from '../editor/link-completion';
+import { editWorkspaceSettings, ensureDailyNote, giteaHistoryUrl } from '../workspace/workspace-actions';
+import { getWorkspaceSettings } from '../workspace/settings';
 import { quickOpen as rankQuickOpen, searchText } from '../workspace/search';
 import { chooseRemoteWorkspace, prepareRemote, reconnect } from '../workspace/remote';
 import { addRecentFile, addRecentWorkspace, listRecent, removeRecent, type RecentItem } from '../workspace/recent';
@@ -1200,6 +1202,55 @@ export class AppCoordinator {
     requestAnimationFrame(() => requestAnimationFrame(() => searchBar.searchFor(lastQuery, chosen.occurrence)));
   };
 
+  const openDailyNote = async () => {
+    const workspace = requireWorkspace();
+    if (!workspace) return;
+    try {
+      const path = await ensureDailyNote(workspace);
+      fileTree.reveal(path);
+      await openFile(path);
+    } catch (err) {
+      console.error('[workspace] daily note failed:', err);
+      toast(i18n.t.dailyNoteFailed, 'error');
+    }
+  };
+
+  const openGiteaHistory = async (path = getCurrentFilePath()) => {
+    const workspace = requireWorkspace();
+    if (!workspace || !path) return;
+    if (!workspace.contains(path)) {
+      toast(i18n.t.giteaNotInWorkspace, 'warn');
+      return;
+    }
+    const gitea = getWorkspaceSettings(workspace.descriptor).gitea;
+    if (!gitea?.url) {
+      toast(i18n.t.giteaNotConfigured, 'warn');
+      return;
+    }
+    const url = giteaHistoryUrl(gitea.url, gitea.branch, workspace.index.relative(path));
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('open_url', { url });
+    } catch (err) {
+      console.error('[gitea] open failed:', err);
+      toast(i18n.t.tauriFeatureUnavailable, 'warn');
+    }
+  };
+
+  const openWorkspaceSettings = async () => {
+    const workspace = requireWorkspace();
+    if (workspace && await editWorkspaceSettings(workspace)) refreshKnowledgeViews();
+  };
+
+  {
+    const previousExtra = fileTree.extraMenuItems;
+    fileTree.extraMenuItems = (node) => {
+      const items = previousExtra?.(node) ?? [];
+      const gitea = workspaces.current && getWorkspaceSettings(workspaces.current.descriptor).gitea;
+      return gitea?.url ? [...items, { label: i18n.t.menuGiteaHistory, action: () => { void openGiteaHistory(node.path); } }] : items;
+    };
+  }
+
   // -- Keyboard shortcuts --
 
   const shortcutManager = new ShortcutManager({
@@ -1347,6 +1398,9 @@ export class AppCoordinator {
         [MenuEvents.OPEN_REMOTE_WORKSPACE]: () => { void openRemoteWorkspace(); },
         [MenuEvents.SAVE_WORKSPACE_FILE]: () => { void saveCurrentWorkspaceFile(); },
         [MenuEvents.OPEN_RECENT]: () => { void openRecent(); },
+        [MenuEvents.DAILY_NOTE]: () => { void openDailyNote(); },
+        [MenuEvents.WORKSPACE_SETTINGS]: () => { void openWorkspaceSettings(); },
+        [MenuEvents.GITEA_HISTORY]: () => { void openGiteaHistory(); },
         [MenuEvents.QUICK_OPEN]: () => { void showQuickOpen(); },
         [MenuEvents.SEARCH_WORKSPACE]: () => { void showWorkspaceSearch(); },
         [MenuEvents.SAVE]: () => saveFile(),

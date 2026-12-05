@@ -292,6 +292,20 @@ export interface Locale {
   backlinksNoDocument: string;
   backlinksCount: string;
   fileReloadedExternal: string;
+
+  // Workspace actions
+  workspaceSettingsTitle: string;
+  workspaceSettingsTopicNav: string;
+  workspaceSettingsDailyDir: string;
+  workspaceSettingsGiteaUrl: string;
+  workspaceSettingsGiteaBranch: string;
+  workspaceSettingsGiteaInvalid: string;
+  giteaNotConfigured: string;
+  giteaNotInWorkspace: string;
+  dailyNoteFailed: string;
+  menuDailyNote: string;
+  menuWorkspaceSettings: string;
+  menuGiteaHistory: string;
 }
 
 export const en: Locale = {
@@ -532,6 +546,18 @@ export const en: Locale = {
   backlinksNoDocument: 'Open a document of this workspace to see what links to it.',
   backlinksCount: '{n} document link(s) here',
   fileReloadedExternal: 'Reloaded: the file was changed outside the editor',
+  workspaceSettingsTitle: 'Workspace settings — {name}',
+  workspaceSettingsTopicNav: 'Topic navigation document (relative to the root)',
+  workspaceSettingsDailyDir: 'Daily notes folder (relative to the root)',
+  workspaceSettingsGiteaUrl: 'Gitea repository URL (optional)',
+  workspaceSettingsGiteaBranch: 'Gitea branch',
+  workspaceSettingsGiteaInvalid: 'The Gitea URL must start with http(s)://',
+  giteaNotConfigured: 'Set the Gitea repository URL in File → Workspace Settings first',
+  giteaNotInWorkspace: 'This document is not part of the open workspace',
+  dailyNoteFailed: 'Could not create today\'s note',
+  menuDailyNote: 'Today\'s Note',
+  menuWorkspaceSettings: 'Workspace Settings...',
+  menuGiteaHistory: 'View History in Gitea',
 };
 
 export const zh: Locale = {
@@ -772,6 +798,18 @@ export const zh: Locale = {
   backlinksNoDocument: '打开本工作区中的文档后，这里显示哪些文档链接到了它。',
   backlinksCount: '有 {n} 处链接指向此文档',
   fileReloadedExternal: '文件在外部被修改，已重新载入',
+  workspaceSettingsTitle: '工作区设置 — {name}',
+  workspaceSettingsTopicNav: '主题导航文档（相对根目录）',
+  workspaceSettingsDailyDir: '今日笔记目录（相对根目录）',
+  workspaceSettingsGiteaUrl: 'Gitea 仓库地址（可选）',
+  workspaceSettingsGiteaBranch: 'Gitea 分支',
+  workspaceSettingsGiteaInvalid: 'Gitea 地址需以 http(s):// 开头',
+  giteaNotConfigured: '请先在“文件 → 工作区设置…”中填写 Gitea 仓库地址',
+  giteaNotInWorkspace: '当前文档不在已打开的工作区中',
+  dailyNoteFailed: '无法创建今日笔记',
+  menuDailyNote: '今日笔记',
+  menuWorkspaceSettings: '工作区设置…',
+  menuGiteaHistory: '在 Gitea 查看历史',
 };
 
 export const locales: Record<string, Locale> = { en, zh };
