@@ -5,13 +5,6 @@ import { storageFor } from '../storage/registry';
 import { isMarkdownName, readText, VersionConflictError, writeText } from '../storage/types';
 import { getAutoSaveConfig, type AutoSaveConfig } from '../settings/auto-save-config';
 
-export interface FileTreeNode {
-  name: string;
-  path: string;
-  isDir: boolean;
-  children?: FileTreeNode[];
-}
-
 export class FileManager {
   private autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
   /** Byte-for-byte what is on disk. */
@@ -25,9 +18,6 @@ export class FileManager {
   /** Version of the stored copy this editor last read or wrote. */
   private _version: string | null = null;
   private saveInFlight: Promise<boolean> | null = null;
-  private _openFolderPath: string | null = null;
-  private _openFolderName: string | null = null;
-  private _lastFolderTree: FileTreeNode | null = null;
   private _lastError: unknown = null;
   private autoSaveConfig: AutoSaveConfig = getAutoSaveConfig();
   public onAutoSave?: () => void;
@@ -44,6 +34,11 @@ export class FileManager {
   public onSavedContentReplaced?: (content: string) => void;
 
   constructor(private store: AppStore) {}
+
+  /** Version of the stored copy the editor's content is based on. */
+  get version(): string | null {
+    return this._version;
+  }
 
   get lastError(): unknown {
     return this._lastError;
@@ -80,156 +75,6 @@ export class FileManager {
 
   hasRealChanges(currentContent: string): boolean {
     return currentContent !== this._baseline && currentContent !== this._lastSavedContent;
-  }
-
-  async openFolder(): Promise<FileTreeNode | null> {
-    this._lastError = null;
-    try {
-      const dir = await open({
-        multiple: false,
-        directory: true,
-        // On macOS, press Cmd+Shift+. in the dialog to show hidden files
-      });
-      if (!dir) return null;
-      this._openFolderPath = dir as string;
-      this._openFolderName = this.getBaseName(dir as string);
-      const tree = await this.readDirectory(this._openFolderPath, this._openFolderName);
-      this._lastFolderTree = tree;
-      return tree;
-    } catch (err) {
-      this._lastError = err;
-      return null;
-    }
-  }
-
-  async openFolderByPath(dirPath: string): Promise<FileTreeNode | null> {
-    this._lastError = null;
-    try {
-      this._openFolderPath = dirPath;
-      this._openFolderName = this.getBaseName(dirPath);
-      const tree = await this.readDirectory(this._openFolderPath, this._openFolderName);
-      this._lastFolderTree = tree;
-      return tree;
-    } catch (err) {
-      this._lastError = err;
-      return null;
-    }
-  }
-
-  async refreshFolder(): Promise<FileTreeNode | null> {
-    if (!this._openFolderPath || !this._openFolderName) return null;
-    this._lastError = null;
-    try {
-      const tree = await this.readDirectory(this._openFolderPath, this._openFolderName);
-      this._lastFolderTree = tree;
-      return tree;
-    } catch (err) {
-      this._lastError = err;
-      return null;
-    }
-  }
-
-  async refreshFolderTopLevel(): Promise<FileTreeNode | null> {
-    if (!this._openFolderPath || !this._openFolderName) return null;
-    this._lastError = null;
-    try {
-      const tree = await this.readDirectoryTopLevel(this._openFolderPath, this._openFolderName);
-      const merged = this.mergeExistingSubtrees(tree, this._lastFolderTree);
-      this._lastFolderTree = merged;
-      return merged;
-    } catch (err) {
-      this._lastError = err;
-      return null;
-    }
-  }
-
-  private async readDirectoryTopLevel(dirPath: string, name: string): Promise<FileTreeNode> {
-    const children: FileTreeNode[] = [];
-    const existingDirectoryPaths = new Set<string>();
-
-    try {
-      const entries = await storageFor(dirPath).list(dirPath);
-      for (const entry of entries) {
-        const entryPath = entry.path;
-        if (entry.isDir) {
-          existingDirectoryPaths.add(entryPath);
-        } else if (isMarkdownName(entry.name)) {
-          children.push({
-            name: entry.name,
-            path: entryPath,
-            isDir: false,
-          });
-        }
-      }
-    } catch {
-      // Permission denied or read error
-    }
-
-    for (const child of this._lastFolderTree?.children ?? []) {
-      if (child.isDir && existingDirectoryPaths.has(child.path)) children.push(child);
-    }
-
-    return { name, path: dirPath, isDir: true, children: this.sortNodes(children) };
-  }
-
-  get hasFolderOpen(): boolean {
-    return this._openFolderPath !== null;
-  }
-
-  private async readDirectory(dirPath: string, name: string): Promise<FileTreeNode> {
-    const children: FileTreeNode[] = [];
-
-    try {
-      const entries = await storageFor(dirPath).list(dirPath);
-      for (const entry of entries) {
-        const entryPath = entry.path;
-        if (entry.isDir) {
-          try {
-            const child = await this.readDirectory(entryPath, entry.name);
-            // Only include directories that contain md files (directly or nested)
-            if (child.children && child.children.length > 0) {
-              children.push(child);
-            }
-          } catch {
-            // Skip directories we can't read (permission denied on macOS hidden dirs, etc.)
-          }
-        } else if (isMarkdownName(entry.name)) {
-          children.push({
-            name: entry.name,
-            path: entryPath,
-            isDir: false,
-          });
-        }
-      }
-    } catch {
-      // Permission denied or read error
-    }
-
-    return { name, path: dirPath, isDir: true, children: this.sortNodes(children) };
-  }
-
-  private sortNodes(nodes: FileTreeNode[]): FileTreeNode[] {
-    return nodes.sort((a, b) => {
-      if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
-      return a.name.localeCompare(b.name);
-    });
-  }
-
-  private mergeExistingSubtrees(next: FileTreeNode, previous: FileTreeNode | null): FileTreeNode {
-    if (!previous?.children || !next.children) return next;
-
-    const previousChildren = new Map(previous.children.map((child) => [child.path, child]));
-    const children = next.children.map((child) => {
-      if (!child.isDir) return child;
-      const previousChild = previousChildren.get(child.path);
-      if (!previousChild?.children) return child;
-      return {
-        ...child,
-        children: previousChild.children,
-      };
-    });
-
-    return { ...next, children };
   }
 
   /** Run the open dialog without loading anything. Callers need the path up
@@ -460,11 +305,6 @@ export class FileManager {
   /** Point the open document at its new location after a move or rename. */
   relocate(path: string): void {
     this.setCurrentPath(path);
-  }
-
-  private getBaseName(path: string): string {
-    const parts = path.replace(/\\/g, '/').split('/');
-    return parts[parts.length - 1] || path;
   }
 
   private setCurrentPath(path: string | null): void {

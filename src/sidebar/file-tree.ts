@@ -1,4 +1,4 @@
-import type { FileTreeNode } from '../file/fs';
+import type { FileTreeNode } from '../workspace/workspace';
 import type { SyncFileStatus } from '../app/store';
 import { i18n } from '../i18n';
 import { toast } from '../ui/toast';

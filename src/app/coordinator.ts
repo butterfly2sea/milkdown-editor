@@ -13,7 +13,9 @@ import { TableOfContents } from '../sidebar/toc';
 import { RemoteFileTree } from '../sidebar/remote-tree';
 import { TitleBar } from '../titlebar/titlebar';
 import { StatusBar } from '../statusbar/statusbar';
-import { FileManager, type FileTreeNode } from '../file/fs';
+import { FileManager } from '../file/fs';
+import { WorkspaceController } from '../workspace/controller';
+import type { Workspace } from '../workspace/workspace';
 import { storageFor } from '../storage/registry';
 import { FileTree } from '../sidebar/file-tree';
 import { exportHTML } from '../file/export-html';
@@ -133,7 +135,8 @@ export class AppCoordinator {
   const fileTree = new FileTree(sidebarTabs.filesEl);
   // Without a folder the tree has nothing to show, so the tab would only offer
   // a blank panel. It comes back the moment a folder is opened.
-  sidebarTabs.setTabVisible('files', fileManager.hasFolderOpen);
+  sidebarTabs.setTabVisible('files', false);
+  const workspaces = new WorkspaceController();
 
   const getCurrentFilePath = () => appStore.get('currentFilePath');
   const getCurrentFileName = () => {
@@ -238,8 +241,16 @@ export class AppCoordinator {
   // Reset initial unsaved state
   appStore.set('hasUnsavedChanges', false);
 
+  /** Keep the workspace index in step with what this editor wrote, so search
+   *  and backlinks see a save at once rather than on the next refresh. */
+  const noteSaved = () => {
+    const path = getCurrentFilePath();
+    if (path) workspaces.current?.index.update(path, fileManager.savedContent, fileManager.version);
+  };
+
   fileManager.onAutoSave = () => {
     appStore.set('hasUnsavedChanges', false);
+    noteSaved();
   };
   fileManager.setAutoSaveConfig(getAutoSaveConfig());
 
@@ -648,6 +659,8 @@ export class AppCoordinator {
       return;
     }
 
+    noteSaved();
+
     // Upload to WebDAV after save
     const filePath = getCurrentFilePath();
     if (filePath) {
@@ -680,31 +693,36 @@ export class AppCoordinator {
     markEditorReady();
   };
 
-  const showFolderTree = (tree: FileTreeNode) => {
+  const renderWorkspaceTree = (workspace: Workspace) => {
+    fileTree.render(workspace.tree());
+    fileTree.setActiveFile(getCurrentFilePath());
+  };
+
+  workspaces.onOpened = (workspace) => {
     sidebarEl.classList.add('open');
     sidebarTabs.setTabVisible('files', true);
-    fileTree.render(tree);
+    renderWorkspaceTree(workspace);
     sidebarTabs.setActiveTab('files');
+  };
+  workspaces.onIndexChanged = renderWorkspaceTree;
+  workspaces.onRefreshError = (err) => {
+    console.warn('[workspace] refresh failed:', err);
+    toast(i18n.t.fileTreeRefreshFailed, 'warn');
+  };
+  eventManager.addCleanup(() => workspaces.close());
+
+  const openFolderByPath = async (dirPath: string) => {
+    try {
+      await workspaces.openLocal(dirPath);
+    } catch (err) {
+      console.error('[file] open folder failed:', err);
+      toast(i18n.t.folderOpenFailed, 'error');
+    }
   };
 
   const openFolder = async () => {
-    const tree = await fileManager.openFolder();
-    if (tree) {
-      showFolderTree(tree);
-    } else if (fileManager.lastError) {
-      console.error('[file] open folder failed:', fileManager.lastError);
-      toast(i18n.t.folderOpenFailed, 'error');
-    }
-  };
-
-  const openFolderByPath = async (dirPath: string) => {
-    const tree = await fileManager.openFolderByPath(dirPath);
-    if (tree) {
-      showFolderTree(tree);
-    } else if (fileManager.lastError) {
-      console.error('[file] open folder failed:', fileManager.lastError);
-      toast(i18n.t.folderOpenFailed, 'error');
-    }
+    const dir = await workspaces.pickLocalFolder().catch(() => null);
+    if (dir) await openFolderByPath(dir);
   };
 
   // File tree click handler
@@ -712,21 +730,8 @@ export class AppCoordinator {
     openFile(path);
   };
 
-  // File tree refresh handler
-  fileTree.onRefresh = async () => {
-    if (fileManager.hasFolderOpen) {
-      const tree = await fileManager.refreshFolder();
-      if (tree) {
-        fileTree.render(tree);
-        const filePath = getCurrentFilePath();
-        if (filePath) {
-          fileTree.setActiveFile(filePath);
-        }
-      } else if (fileManager.lastError) {
-        console.error('[file] refresh tree failed:', fileManager.lastError);
-        toast(i18n.t.fileTreeRefreshFailed, 'error');
-      }
-    }
+  fileTree.onRefresh = () => {
+    void workspaces.refresh();
   };
 
   // -- WebDAV Sync --
@@ -1023,18 +1028,7 @@ export class AppCoordinator {
         }
       }
 
-      // Refresh file tree if a folder is open
-      if (fileManager.hasFolderOpen) {
-        const tree = await fileManager.refreshFolderTopLevel();
-        if (tree) {
-          fileTree.render(tree);
-          // Re-highlight active file
-          const refreshedFilePath = getCurrentFilePath();
-          if (refreshedFilePath) {
-            fileTree.setActiveFile(refreshedFilePath);
-          }
-        }
-      }
+      await workspaces.refresh();
     } catch (err) {
       console.warn('[file] external change check failed:', err);
       statusBar.showMessage(i18n.t.externalChangeCheckFailed, 'warn');
