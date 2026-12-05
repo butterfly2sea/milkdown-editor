@@ -1,9 +1,10 @@
 // Frontmatter card: detects YAML frontmatter at the top of a markdown document
-// and renders it as a compact, collapsible badge above the editor body.
-// Implementation reference: github.com/remarkjs/remark-frontmatter (we don't depend
-// on it — the parsing surface here only covers the skill-metadata subset).
+// and renders it as a compact, collapsible card above the editor body. Any
+// key is shown; status-like keys become badges. Edits rewrite only the line
+// of the key that changed, so the rest of the YAML keeps its formatting.
 
 import { i18n } from '../i18n';
+import { fieldText, parseFields, type Fields } from './frontmatter-fields';
 
 const FENCE_RE = /^---\s*$/;
 const KEY_RE = /^([A-Za-z_][\w-]*):\s*(.*)$/;
@@ -15,13 +16,14 @@ export interface FrontmatterSplit {
 }
 
 interface ParsedYaml {
-  valid: boolean;
-  name?: string;
-  description?: string;
-  metadataType?: string;
-  /** Original parsed lines, preserved for round-trip of unknown fields. */
+  fields: Fields;
   raw: string;
 }
+
+/** Keys shown as coloured badges in the compact card, in this order. */
+const BADGE_KEYS = ['metadata.type', 'type', 'status', 'verdict', 'confidence'];
+const TITLE_KEYS = ['title', 'name'];
+const DESCRIPTION_KEYS = ['description', 'summary'];
 
 /** Split a markdown string at the top frontmatter fence. */
 export function splitFrontmatter(md: string): FrontmatterSplit {
@@ -56,36 +58,8 @@ function stripQuotes(s: string): string {
   return s;
 }
 
-/** Parse the skill-relevant subset of YAML: top-level scalars and one
- *  nested `metadata:` map. Anything outside that surface flips valid=false. */
 function parseYaml(yaml: string): ParsedYaml {
-  const out: ParsedYaml = { valid: true, raw: yaml };
-  const lines = yaml.split('\n');
-  let inMetadata = false;
-  for (const line of lines) {
-    if (line.trim() === '' || line.trim().startsWith('#')) continue;
-    // Indented (2 spaces) line — must be inside a known parent map
-    if (line.startsWith('  ')) {
-      if (!inMetadata) { out.valid = false; continue; }
-      const m = KEY_RE.exec(line.slice(2));
-      if (!m) { out.valid = false; continue; }
-      const [, key, rawVal] = m;
-      if (key === 'type') out.metadataType = stripQuotes(rawVal);
-      continue;
-    }
-    inMetadata = false;
-    const m = KEY_RE.exec(line);
-    if (!m) { out.valid = false; continue; }
-    const [, key, rawVal] = m;
-    if (rawVal.trim() === '') {
-      if (key === 'metadata') inMetadata = true;
-      else { /* unknown empty-value parent — preserve via raw */ }
-      continue;
-    }
-    if (key === 'name') out.name = stripQuotes(rawVal);
-    else if (key === 'description') out.description = stripQuotes(rawVal);
-  }
-  return out;
+  return { fields: parseFields(yaml), raw: yaml };
 }
 
 function needsQuoting(s: string): boolean {
@@ -96,56 +70,32 @@ function emitScalar(s: string): string {
   return needsQuoting(s) ? JSON.stringify(s) : s;
 }
 
-/** Merge edited known fields back into the raw YAML, preserving unknown keys
- *  and original line order/formatting where possible. */
-function serializeYaml(parsed: ParsedYaml, edits: Partial<{ name: string; description: string; metadataType: string }>): string {
-  const next = {
-    name: edits.name !== undefined ? edits.name : parsed.name,
-    description: edits.description !== undefined ? edits.description : parsed.description,
-    metadataType: edits.metadataType !== undefined ? edits.metadataType : parsed.metadataType,
-  };
-  const lines = parsed.raw.split('\n');
-  const out: string[] = [];
-  let inMetadata = false;
-  let touched = { name: false, description: false, type: false };
-  for (const line of lines) {
-    if (line.trim() === '' || line.trim().startsWith('#')) { out.push(line); continue; }
-    if (line.startsWith('  ')) {
-      const m = KEY_RE.exec(line.slice(2));
-      if (m && inMetadata && m[1] === 'type' && next.metadataType !== undefined) {
-        out.push(`  type: ${emitScalar(next.metadataType)}`);
-        touched.type = true;
-      } else {
-        out.push(line);
-      }
-      continue;
-    }
-    inMetadata = false;
-    const m = KEY_RE.exec(line);
-    if (!m) { out.push(line); continue; }
-    const [, key, rawVal] = m;
-    if (key === 'name' && next.name !== undefined) {
-      out.push(`name: ${emitScalar(next.name)}`); touched.name = true;
-    } else if (key === 'description' && next.description !== undefined) {
-      out.push(`description: ${emitScalar(next.description)}`); touched.description = true;
-    } else {
-      out.push(line);
-      if (key === 'metadata' && rawVal.trim() === '') inMetadata = true;
-    }
+/** Set one scalar key (`parent.child` for a nested one), touching only its
+ *  line; a key that is not there yet is appended. */
+export function setYamlField(raw: string, key: string, value: string): string {
+  const lines = raw.split('\n');
+  const [parent, child] = key.includes('.') ? key.split('.', 2) : [null, key];
+  const keyLine = (indent: string, name: string) => new RegExp(`^${indent}${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*:`);
+  const emitted = (indent: string) => `${indent}${child}: ${emitScalar(value)}`;
+
+  if (!parent) {
+    const i = lines.findIndex((l) => keyLine('', child).test(l));
+    if (i !== -1) lines[i] = emitted('');
+    else lines.push(emitted(''));
+    return lines.join('\n');
   }
-  // Append any known field that wasn't present in the original
-  if (!touched.name && next.name !== undefined && next.name !== '') {
-    out.unshift(`name: ${emitScalar(next.name)}`);
-  }
-  if (!touched.description && next.description !== undefined && next.description !== '') {
-    const insertAt = touched.name ? 1 : 0;
-    out.splice(insertAt, 0, `description: ${emitScalar(next.description)}`);
-  }
-  if (!touched.type && next.metadataType !== undefined && next.metadataType !== '') {
-    out.push('metadata:', `  type: ${emitScalar(next.metadataType)}`);
-  }
-  return out.join('\n');
+  const p = lines.findIndex((l) => keyLine('', parent).test(l));
+  if (p === -1) return [...lines, `${parent}:`, emitted('  ')].join('\n');
+  let end = p + 1;
+  while (end < lines.length && (/^\s+\S/.test(lines[end]) || !lines[end].trim())) end++;
+  const c = lines.slice(p + 1, end).findIndex((l) => keyLine('\\s+', child).test(l));
+  if (c !== -1) lines[p + 1 + c] = emitted(lines[p + 1 + c].match(/^\s+/)![0]);
+  else lines.splice(p + 1, 0, emitted('  '));
+  return lines.join('\n');
 }
+
+const firstField = (fields: Fields, keys: string[]): string =>
+  keys.map((k) => fieldText(fields[k])).find(Boolean) ?? '';
 
 export interface FrontmatterCard {
   /** Mount the card as the first child of `parent`. Idempotent. */
@@ -185,18 +135,22 @@ export function createFrontmatterCard(): FrontmatterCard {
     const header = document.createElement('div');
     header.className = 'frontmatter-card__compact';
 
+    const fields = parsed?.fields ?? {};
     const title = document.createElement('span');
     title.className = 'frontmatter-card__title';
-    title.textContent = parsed?.name || i18n.t.frontmatterUntitled;
+    title.textContent = firstField(fields, TITLE_KEYS) || i18n.t.frontmatterUntitled;
 
-    const badge = document.createElement('span');
-    badge.className = 'frontmatter-card__badge';
-    if (parsed?.metadataType) {
-      badge.textContent = parsed.metadataType;
-      badge.dataset.type = parsed.metadataType;
-    } else {
-      badge.style.display = 'none';
-    }
+    const badges = BADGE_KEYS
+      .filter((key) => fieldText(fields[key]) && !(key === 'type' && fields['metadata.type']))
+      .map((key) => {
+        const badge = document.createElement('span');
+        badge.className = 'frontmatter-card__badge';
+        badge.dataset.key = key.replace('metadata.', '');
+        badge.dataset.type = fieldText(fields[key]).toLowerCase();
+        badge.textContent = key === 'confidence' ? `${i18n.t.frontmatterConfidence} ${fieldText(fields[key])}` : fieldText(fields[key]);
+        badge.title = key;
+        return badge;
+      });
 
     const chevron = document.createElement('span');
     chevron.className = 'frontmatter-card__chevron';
@@ -204,12 +158,12 @@ export function createFrontmatterCard(): FrontmatterCard {
 
     const top = document.createElement('div');
     top.className = 'frontmatter-card__top';
-    top.append(title, badge, chevron);
+    top.append(title, ...badges, chevron);
 
     const desc = document.createElement('div');
     desc.className = 'frontmatter-card__desc';
-    desc.textContent = parsed?.description || '';
-    if (!parsed?.description) desc.style.display = 'none';
+    desc.textContent = firstField(fields, DESCRIPTION_KEYS);
+    if (!desc.textContent) desc.style.display = 'none';
 
     header.append(top, desc);
     header.addEventListener('click', () => { expanded = true; render(); });
@@ -241,36 +195,37 @@ export function createFrontmatterCard(): FrontmatterCard {
 
     const body = document.createElement('div');
     body.className = 'frontmatter-card__body';
-    if (rawMode || !parsed?.valid) renderRawForm(body);
+    if (rawMode) renderRawForm(body);
     else renderStructuredForm(body);
     root.appendChild(body);
-
-    if (!parsed?.valid && !rawMode) {
-      const warn = document.createElement('div');
-      warn.className = 'frontmatter-card__warn';
-      warn.textContent = i18n.t.frontmatterInvalidWarn;
-      root.appendChild(warn);
-    }
   }
 
   function renderStructuredForm(body: HTMLElement) {
-    body.append(
-      labeledInput('name', parsed?.name ?? '', i18n.t.frontmatterName, (v) => {
-        currentYaml = serializeYaml(parsed!, { name: v });
-        parsed = parseYaml(currentYaml);
-        emit();
-      }),
-      labeledInput('description', parsed?.description ?? '', i18n.t.frontmatterDescription, (v) => {
-        currentYaml = serializeYaml(parsed!, { description: v });
-        parsed = parseYaml(currentYaml);
-        emit();
-      }, true),
-      labeledSelect('type', parsed?.metadataType ?? '', i18n.t.frontmatterType, KNOWN_TYPES, (v) => {
-        currentYaml = serializeYaml(parsed!, { metadataType: v });
-        parsed = parseYaml(currentYaml);
-        emit();
-      }),
-    );
+    const fields = parsed?.fields ?? {};
+    const commit = (key: string) => (v: string) => {
+      currentYaml = setYamlField(currentYaml ?? '', key, v);
+      parsed = parseYaml(currentYaml);
+      emit();
+    };
+    const keys = Object.keys(fields);
+    if (!keys.length) {
+      renderRawForm(body);
+      return;
+    }
+    for (const key of keys) {
+      const value = fields[key];
+      if (key === 'metadata.type') {
+        body.appendChild(labeledSelect(key, fieldText(value), key, KNOWN_TYPES, commit(key)));
+      } else if (Array.isArray(value)) {
+        // Lists are edited in raw YAML; shown here so nothing is hidden.
+        const field = labeledInput(key, value.join(', '), key, () => undefined);
+        field.querySelector<HTMLInputElement>('input')!.readOnly = true;
+        field.title = i18n.t.frontmatterListHint;
+        body.appendChild(field);
+      } else {
+        body.appendChild(labeledInput(key, value, key, commit(key), DESCRIPTION_KEYS.includes(key)));
+      }
+    }
   }
 
   function renderRawForm(body: HTMLElement) {

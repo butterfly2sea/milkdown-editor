@@ -271,6 +271,8 @@ export interface Locale {
   quickOpenEmpty: string;
   workspaceSearchPlaceholder: string;
   workspaceSearchEmpty: string;
+  frontmatterConfidence: string;
+  frontmatterListHint: string;
 }
 
 export const en: Locale = {
@@ -492,6 +494,8 @@ export const en: Locale = {
   quickOpenEmpty: 'No matching document',
   workspaceSearchPlaceholder: 'Search all documents (at least 2 characters)…',
   workspaceSearchEmpty: 'No results',
+  frontmatterConfidence: 'confidence',
+  frontmatterListHint: 'Lists are edited in raw YAML',
 };
 
 export const zh: Locale = {
@@ -713,6 +717,8 @@ export const zh: Locale = {
   quickOpenEmpty: '没有匹配的文档',
   workspaceSearchPlaceholder: '搜索全部文档（至少 2 个字符）…',
   workspaceSearchEmpty: '没有结果',
+  frontmatterConfidence: '置信度',
+  frontmatterListHint: '列表请在 YAML 源码中编辑',
 };
 
 export const locales: Record<string, Locale> = { en, zh };

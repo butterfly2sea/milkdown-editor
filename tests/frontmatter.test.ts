@@ -30,3 +30,13 @@ test('documentFields 只读文首的 frontmatter', () => {
   assert.deepEqual(documentFields('---\nverdict: keep\n---\n# T'), { verdict: 'keep' });
   assert.deepEqual(documentFields('# T\n---\nverdict: keep\n---\n'), {});
 });
+
+import { setYamlField } from '../src/editor/frontmatter';
+
+test('setYamlField 只改动对应行', () => {
+  const yaml = 'title: A\n# 注释\nstatus: draft\nmetadata:\n  type: user\ntags: [x]';
+  assert.equal(setYamlField(yaml, 'status', 'done'), 'title: A\n# 注释\nstatus: done\nmetadata:\n  type: user\ntags: [x]');
+  assert.equal(setYamlField(yaml, 'metadata.type', 'project'), 'title: A\n# 注释\nstatus: draft\nmetadata:\n  type: project\ntags: [x]');
+  assert.equal(setYamlField('a: 1', 'verdict', 'a: b'), 'a: 1\nverdict: "a: b"');
+  assert.equal(setYamlField('a: 1', 'metadata.type', 'user'), 'a: 1\nmetadata:\n  type: user');
+});
