@@ -1,5 +1,5 @@
 import { WebDAVClient } from './webdav-client';
-import { getSyncConfig, getSyncMappings, addSyncMapping, removeSyncMapping, contentHash, type SyncConfig, type SyncMapping } from './sync-config';
+import { getSyncConfig, loadSyncPassword, getSyncMappings, addSyncMapping, removeSyncMapping, contentHash, type SyncConfig, type SyncMapping } from './sync-config';
 import { readTextFile, writeTextFile, stat } from '@tauri-apps/plugin-fs';
 import type { AppStore, SyncFileStatus, SyncStatus } from '../app/store';
 import { i18n } from '../i18n';
@@ -45,15 +45,22 @@ export class SyncManager {
       this.setStatus('disabled');
       return;
     }
-    this.client.configure(this.config.serverUrl, this.config.username, this.config.password);
+    const config = this.config;
     this.loadManifest();
     for (const m of getSyncMappings()) {
       this._fileStatuses.set(m.localPath, 'synced');
     }
     this.setStatus('idle');
-    this.startPeriodicSync();
     this.notifyFileStatusChange();
+    this.ready = loadSyncPassword(config).then((password) => {
+      if (this.config !== config) return;
+      this.client.configure(config.serverUrl, config.username, password);
+      this.startPeriodicSync();
+    });
   }
+
+  /** Resolves once the client has its credentials. */
+  ready: Promise<void> = Promise.resolve();
 
   stop(): void {
     if (this.intervalId) clearInterval(this.intervalId);
@@ -68,6 +75,7 @@ export class SyncManager {
   }
 
   async markForSync(localPath: string, remotePath: string): Promise<void> {
+    await this.ready;
     if (!this.config?.enabled) return;
     addSyncMapping(localPath, remotePath);
     this.setFileStatus(localPath, 'syncing');
@@ -103,6 +111,7 @@ export class SyncManager {
   }
 
   async uploadFile(localPath: string, content: string): Promise<void> {
+    await this.ready;
     const previousUpload = this.uploadLocks.get(localPath);
     const uploadTask = (async () => {
       if (previousUpload) await previousUpload.catch(() => undefined);
@@ -146,6 +155,7 @@ export class SyncManager {
   }
 
   async sync(): Promise<void> {
+    await this.ready;
     if (!this.config?.enabled) return;
     const mappings = getSyncMappings();
     if (mappings.length === 0) return;
@@ -169,6 +179,7 @@ export class SyncManager {
   }
 
   async downloadAndMap(remotePath: string, localPath: string): Promise<void> {
+    await this.ready;
     if (!this.config?.enabled) return;
     try {
       const content = await this.client.getFile(remotePath);

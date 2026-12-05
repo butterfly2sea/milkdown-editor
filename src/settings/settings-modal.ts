@@ -1,5 +1,6 @@
 import { getPlantUMLServer, setPlantUMLServer } from '../editor/plugins/plantuml-plugin';
-import { getSyncConfig, saveSyncConfig, type SyncConfig } from '../sync/sync-config';
+import { toast } from '../ui/toast';
+import { getSyncConfig, loadSyncPassword, saveSyncConfig, type SyncConfig } from '../sync/sync-config';
 import { WebDAVClient } from '../sync/webdav-client';
 import { buildEditorSection } from './editor-section';
 import { i18n } from '../i18n';
@@ -158,7 +159,12 @@ export function showSettingsModal(): void {
 
   const syncUrlInput = createField(i18n.t.webdavServerUrl, syncConfig?.serverUrl ?? '', 'https://dav.example.com/dav');
   const syncUserInput = createField(i18n.t.webdavUsername, syncConfig?.username ?? '', '');
-  const syncPassInput = createField(i18n.t.webdavPassword, syncConfig?.password ?? '', '', 'password');
+  const syncPassInput = createField(i18n.t.webdavPassword, '', '', 'password');
+  if (syncConfig) {
+    void loadSyncPassword(syncConfig).then((password) => {
+      if (!syncPassInput.value) syncPassInput.value = password;
+    });
+  }
   const syncPathInput = createField(i18n.t.webdavRemotePath, syncConfig?.remotePath ?? '/milkdown', '/milkdown');
 
   // Sync interval
@@ -282,10 +288,11 @@ export function showSettingsModal(): void {
       syncIntervalMinutes: parseInt(intervalSelect.value) || 5,
       enabled: enableCheckbox.checked,
     };
-    saveSyncConfig(newSyncConfig);
-    _onSyncConfigChange?.();
-
     overlay.remove();
+    void saveSyncConfig(newSyncConfig).then((secure) => {
+      if (!secure) toast(i18n.t.keychainUnavailable, 'warn');
+      _onSyncConfigChange?.();
+    });
   });
 
   btnRow.appendChild(cancelBtn);

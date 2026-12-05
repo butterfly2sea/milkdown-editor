@@ -1,6 +1,10 @@
+import { getPassword, setPassword } from '../storage/credentials';
+
 export interface SyncConfig {
   serverUrl: string;
   username: string;
+  /** Only ever non-empty in configs saved by older versions; the password
+   *  itself lives in the credential store. */
   password: string;
   remotePath: string;
   syncIntervalMinutes: number;
@@ -21,8 +25,26 @@ export function getSyncConfig(): SyncConfig | null {
   try { return JSON.parse(saved); } catch { return null; }
 }
 
-export function saveSyncConfig(config: SyncConfig): void {
-  localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
+/** @returns false when the password could not go to the OS credential store. */
+export async function saveSyncConfig(config: SyncConfig): Promise<boolean> {
+  let secure = true;
+  // An empty field means "unchanged": the settings dialog may be saved before
+  // the stored password has finished loading into it.
+  if (config.serverUrl && config.username && config.password) {
+    secure = await setPassword(config.serverUrl, config.username, config.password);
+  }
+  localStorage.setItem(CONFIG_KEY, JSON.stringify({ ...config, password: '' }));
+  return secure;
+}
+
+/** The password for the sync server, moving one left in localStorage by an
+ *  older version into the credential store on the way. */
+export async function loadSyncPassword(config: SyncConfig): Promise<string> {
+  if (config.password) {
+    await saveSyncConfig(config);
+    return config.password;
+  }
+  return (await getPassword(config.serverUrl, config.username)) ?? '';
 }
 
 export function clearSyncConfig(): void {

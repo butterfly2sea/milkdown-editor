@@ -848,6 +848,7 @@ export class AppCoordinator {
   // Initialize remote tree when sync is configured
   const initRemoteTree = async () => {
     if (syncManager.isConfigured) {
+      await syncManager.ready;
       const config = (await import('../sync/sync-config')).getSyncConfig();
       remoteTree.setClient(syncManager.webdavClient, config?.remotePath || '/');
     }

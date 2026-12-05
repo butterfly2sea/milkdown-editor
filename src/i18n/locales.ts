@@ -219,6 +219,9 @@ export interface Locale {
   // Storage
   saveFailed: string;
   workspaceReadOnly: string;
+
+  // Credentials
+  keychainUnavailable: string;
 }
 
 export const en: Locale = {
@@ -400,6 +403,7 @@ export const en: Locale = {
   welcomeSubtitle: 'Start typing your markdown here...',
   saveFailed: 'Could not save the file',
   workspaceReadOnly: 'This workspace is open read-only (offline cache); changes cannot be saved',
+  keychainUnavailable: 'The system keychain is unavailable; the password was kept in local app storage',
 };
 
 export const zh: Locale = {
@@ -581,6 +585,7 @@ export const zh: Locale = {
   welcomeSubtitle: '在这里开始书写你的 Markdown...',
   saveFailed: '保存文件失败',
   workspaceReadOnly: '工作区以只读方式打开（离线缓存），无法保存修改',
+  keychainUnavailable: '系统钥匙串不可用，密码暂存在应用本地存储中',
 };
 
 export const locales: Record<string, Locale> = { en, zh };
