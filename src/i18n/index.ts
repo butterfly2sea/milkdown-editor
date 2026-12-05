@@ -98,6 +98,8 @@ class I18n {
           menuFindReplace: this._locale.menuFindReplace,
           menuSyncFile: this._locale.menuSyncFile,
           menuMarkSync: this._locale.menuMarkSync,
+          menuSearchWorkspace: this._locale.menuSearchWorkspace,
+          menuQuickOpen: this._locale.menuQuickOpen,
           menuSaveWorkspaceFile: this._locale.menuSaveWorkspaceFile,
           menuOpenRecent: this._locale.menuOpenRecent,
           menuOpenRemoteWorkspace: this._locale.menuOpenRemoteWorkspace,

@@ -16,6 +16,7 @@ import { StatusBar } from '../statusbar/statusbar';
 import { FileManager } from '../file/fs';
 import { WorkspaceController } from '../workspace/controller';
 import { installTreeActions } from '../workspace/tree-actions';
+import { quickOpen as rankQuickOpen, searchText } from '../workspace/search';
 import { chooseRemoteWorkspace, prepareRemote, reconnect } from '../workspace/remote';
 import { addRecentFile, addRecentWorkspace, listRecent, removeRecent, type RecentItem } from '../workspace/recent';
 import { readWorkspaceFile, saveWorkspaceFile, WORKSPACE_EXT } from '../workspace/workspace-file';
@@ -1127,6 +1128,54 @@ export class AppCoordinator {
     }
   };
 
+  // -- Workspace navigation --
+
+  const requireWorkspace = (): Workspace | null => {
+    const workspace = workspaces.current;
+    if (!workspace) toast(i18n.t.noWorkspaceOpen, 'warn');
+    return workspace;
+  };
+
+  const showQuickOpen = async () => {
+    const workspace = requireWorkspace();
+    if (!workspace) return;
+    const rel = (path: string) => workspace.index.relative(path);
+    const chosen = await showPicker<{ path: string; heading: string | null }>({
+      placeholder: i18n.t.quickOpenPlaceholder,
+      emptyText: i18n.t.quickOpenEmpty,
+      items: (query) => rankQuickOpen(workspace.index.docs.values(), query, rel).map((hit) => ({
+        label: hit.heading ? `${hit.doc.title} › ${hit.heading}` : hit.doc.title,
+        detail: rel(hit.doc.path),
+        icon: hit.heading ? '#' : '📄',
+        value: { path: hit.doc.path, heading: hit.heading },
+      })),
+    });
+    if (chosen) await openFile(chosen.path, { anchor: chosen.heading });
+  };
+
+  const showWorkspaceSearch = async () => {
+    const workspace = requireWorkspace();
+    if (!workspace) return;
+    let lastQuery = '';
+    const chosen = await showPicker<{ path: string; occurrence: number }>({
+      placeholder: i18n.t.workspaceSearchPlaceholder,
+      emptyText: i18n.t.workspaceSearchEmpty,
+      debounce: 150,
+      items: (query) => {
+        lastQuery = query.trim();
+        return searchText(workspace.index.docs.values(), query).map((hit) => ({
+          label: hit.snippet,
+          detail: `${workspace.index.relative(hit.doc.path)}:${hit.line}`,
+          value: { path: hit.doc.path, occurrence: hit.occurrence },
+        }));
+      },
+    });
+    if (!chosen) return;
+    if ((await openFile(chosen.path)) !== 'opened') return;
+    // After the document has been laid out, or the matches have nowhere to go.
+    requestAnimationFrame(() => requestAnimationFrame(() => searchBar.searchFor(lastQuery, chosen.occurrence)));
+  };
+
   // -- Keyboard shortcuts --
 
   const shortcutManager = new ShortcutManager({
@@ -1150,6 +1199,8 @@ export class AppCoordinator {
     localizeImages: () => changeImageStorage('local'),
     navBack: () => { void goBack(); },
     navForward: () => { void goForward(); },
+    quickOpen: () => { void showQuickOpen(); },
+    searchWorkspace: () => { void showWorkspaceSearch(); },
   });
   shortcutManager.init();
   eventManager.addCleanup(() => shortcutManager.dispose());
@@ -1250,6 +1301,8 @@ export class AppCoordinator {
         [MenuEvents.OPEN_REMOTE_WORKSPACE]: () => { void openRemoteWorkspace(); },
         [MenuEvents.SAVE_WORKSPACE_FILE]: () => { void saveCurrentWorkspaceFile(); },
         [MenuEvents.OPEN_RECENT]: () => { void openRecent(); },
+        [MenuEvents.QUICK_OPEN]: () => { void showQuickOpen(); },
+        [MenuEvents.SEARCH_WORKSPACE]: () => { void showWorkspaceSearch(); },
         [MenuEvents.SAVE]: () => saveFile(),
         [MenuEvents.SAVE_AS]: () => saveAs(),
         [MenuEvents.EXPORT_HTML]: () => {

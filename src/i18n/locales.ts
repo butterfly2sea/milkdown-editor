@@ -263,6 +263,14 @@ export interface Locale {
   treeLinkConflicts: string;
   treeOtherLocation: string;
   treeChooseLocalFolder: string;
+  menuQuickOpen: string;
+  menuSearchWorkspace: string;
+
+  // Workspace search
+  quickOpenPlaceholder: string;
+  quickOpenEmpty: string;
+  workspaceSearchPlaceholder: string;
+  workspaceSearchEmpty: string;
 }
 
 export const en: Locale = {
@@ -478,6 +486,12 @@ export const en: Locale = {
   treeLinkConflicts: 'Changed elsewhere meanwhile, links not updated: {files}',
   treeOtherLocation: 'Another workspace or folder…',
   treeChooseLocalFolder: 'Local folder…',
+  menuQuickOpen: 'Quick Open...',
+  menuSearchWorkspace: 'Search in Workspace...',
+  quickOpenPlaceholder: 'Go to file, title or heading…',
+  quickOpenEmpty: 'No matching document',
+  workspaceSearchPlaceholder: 'Search all documents (at least 2 characters)…',
+  workspaceSearchEmpty: 'No results',
 };
 
 export const zh: Locale = {
@@ -693,6 +707,12 @@ export const zh: Locale = {
   treeLinkConflicts: '以下文档期间被其他程序修改，未更新链接：{files}',
   treeOtherLocation: '其他工作区或文件夹…',
   treeChooseLocalFolder: '本地文件夹…',
+  menuQuickOpen: '快速打开…',
+  menuSearchWorkspace: '在工作区中搜索…',
+  quickOpenPlaceholder: '跳转到文件、标题或小节…',
+  quickOpenEmpty: '没有匹配的文档',
+  workspaceSearchPlaceholder: '搜索全部文档（至少 2 个字符）…',
+  workspaceSearchEmpty: '没有结果',
 };
 
 export const locales: Record<string, Locale> = { en, zh };

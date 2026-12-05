@@ -33,6 +33,8 @@ const MENU_LANG_EN: &str = "menu-lang-en";
 const MENU_LANG_ZH: &str = "menu-lang-zh";
 const MENU_SETTINGS: &str = "menu-settings";
 const MENU_ABOUT: &str = "menu-about";
+const MENU_SEARCH_WORKSPACE: &str = "menu-search-workspace";
+const MENU_QUICK_OPEN: &str = "menu-quick-open";
 const MENU_SAVE_WORKSPACE_FILE: &str = "menu-save-workspace-file";
 const MENU_OPEN_RECENT: &str = "menu-open-recent";
 const MENU_OPEN_REMOTE_WORKSPACE: &str = "menu-open-remote-workspace";
@@ -66,6 +68,8 @@ struct MenuLabels {
     menu_image_url: String,
     menu_sync_file: String,
     menu_mark_sync: String,
+    menu_search_workspace: String,
+    menu_quick_open: String,
     menu_open_recent: String,
     menu_save_workspace_file: String,
     menu_open_remote_workspace: String,
@@ -88,6 +92,7 @@ fn build_menu_with_labels(
         .item(&MenuItemBuilder::with_id("new", &labels.menu_new).accelerator("CmdOrCtrl+N").build(app)?)
         .item(&MenuItemBuilder::with_id("open", &labels.menu_open).accelerator("CmdOrCtrl+O").build(app)?)
         .item(&MenuItemBuilder::with_id("open-recent", &labels.menu_open_recent).build(app)?)
+        .item(&MenuItemBuilder::with_id("quick-open", &labels.menu_quick_open).accelerator("CmdOrCtrl+P").build(app)?)
         .item(&MenuItemBuilder::with_id("open-folder", &labels.menu_open_folder).build(app)?)
         .item(&MenuItemBuilder::with_id("open-remote-workspace", &labels.menu_open_remote_workspace).build(app)?)
         .item(&MenuItemBuilder::with_id("save-workspace-file", &labels.menu_save_workspace_file).build(app)?)
@@ -135,6 +140,7 @@ fn build_menu_with_labels(
         .separator()
         .item(&MenuItemBuilder::with_id("find", &labels.menu_find).accelerator("CmdOrCtrl+F").build(app)?)
         .item(&MenuItemBuilder::with_id("find-replace", &labels.menu_find_replace).accelerator("CmdOrCtrl+H").build(app)?)
+        .item(&MenuItemBuilder::with_id("search-workspace", &labels.menu_search_workspace).accelerator("CmdOrCtrl+Shift+F").build(app)?)
         .build()?;
 
     let lang_submenu = SubmenuBuilder::new(app, "Language / 语言")
@@ -218,6 +224,8 @@ fn default_labels() -> MenuLabels {
         menu_image_url: "Online URLs".into(),
         menu_sync_file: "Sync Current File".into(),
         menu_mark_sync: "Mark for Sync".into(),
+        menu_search_workspace: "Search in Workspace...".into(),
+        menu_quick_open: "Quick Open...".into(),
         menu_save_workspace_file: "Save Workspace File...".into(),
         menu_open_recent: "Open Recent...".into(),
         menu_open_remote_workspace: "Open Remote Workspace...".into(),
@@ -325,6 +333,8 @@ fn menu_event_name(id: &str) -> Option<&'static str> {
         "lang-zh" => Some(MENU_LANG_ZH),
         "settings" => Some(MENU_SETTINGS),
         "about" => Some(MENU_ABOUT),
+        "search-workspace" => Some(MENU_SEARCH_WORKSPACE),
+        "quick-open" => Some(MENU_QUICK_OPEN),
         "save-workspace-file" => Some(MENU_SAVE_WORKSPACE_FILE),
         "open-recent" => Some(MENU_OPEN_RECENT),
         "open-remote-workspace" => Some(MENU_OPEN_REMOTE_WORKSPACE),

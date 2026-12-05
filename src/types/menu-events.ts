@@ -22,6 +22,8 @@ export const MenuEvents = {
   LANG_ZH: 'menu-lang-zh',
   SETTINGS: 'menu-settings',
   ABOUT: 'menu-about',
+  SEARCH_WORKSPACE: 'menu-search-workspace',
+  QUICK_OPEN: 'menu-quick-open',
   SAVE_WORKSPACE_FILE: 'menu-save-workspace-file',
   OPEN_RECENT: 'menu-open-recent',
   OPEN_REMOTE_WORKSPACE: 'menu-open-remote-workspace',
