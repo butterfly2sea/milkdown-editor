@@ -16,6 +16,7 @@ import { StatusBar } from '../statusbar/statusbar';
 import { FileManager } from '../file/fs';
 import { WorkspaceController } from '../workspace/controller';
 import { installTreeActions } from '../workspace/tree-actions';
+import { installKnowledgeViews } from '../workspace/knowledge-views';
 import { quickOpen as rankQuickOpen, searchText } from '../workspace/search';
 import { chooseRemoteWorkspace, prepareRemote, reconnect } from '../workspace/remote';
 import { addRecentFile, addRecentWorkspace, listRecent, removeRecent, type RecentItem } from '../workspace/recent';
@@ -714,10 +715,20 @@ export class AppCoordinator {
     markEditorReady();
   };
 
+  const refreshKnowledgeViews = installKnowledgeViews({
+    sidebarTabs,
+    fileTree,
+    workspaces,
+    getCurrentPath: getCurrentFilePath,
+    open: (path, anchor) => { void openFile(path, { anchor }); },
+  });
+  eventManager.addCleanup(appStore.subscribe('currentFilePath', () => refreshKnowledgeViews()));
+
   const renderWorkspaceTree = (workspace: Workspace) => {
     fileTree.readOnly = workspace.offline;
     fileTree.render(workspace.tree());
     fileTree.setActiveFile(getCurrentFilePath());
+    refreshKnowledgeViews();
   };
 
   workspaces.onOpened = (workspace) => {

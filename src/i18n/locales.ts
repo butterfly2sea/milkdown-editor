@@ -273,6 +273,24 @@ export interface Locale {
   workspaceSearchEmpty: string;
   frontmatterConfidence: string;
   frontmatterListHint: string;
+
+  // Knowledge views
+  tabTopics: string;
+  tabFilter: string;
+  tabBacklinks: string;
+  topicsEdit: string;
+  topicsMissing: string;
+  topicsEmpty: string;
+  topicsUseAsNav: string;
+  facetType: string;
+  facetStatus: string;
+  facetVerdict: string;
+  facetMonth: string;
+  facetAll: string;
+  facetSearch: string;
+  facetCount: string;
+  backlinksNoDocument: string;
+  backlinksCount: string;
 }
 
 export const en: Locale = {
@@ -496,6 +514,22 @@ export const en: Locale = {
   workspaceSearchEmpty: 'No results',
   frontmatterConfidence: 'confidence',
   frontmatterListHint: 'Lists are edited in raw YAML',
+  tabTopics: 'Topics',
+  tabFilter: 'Filter',
+  tabBacklinks: 'Backlinks',
+  topicsEdit: 'Edit',
+  topicsMissing: '{file} not found. Create it, or right-click a Markdown file and choose “Use as topic navigation”.',
+  topicsEmpty: 'The navigation document has no links under its headings yet.',
+  topicsUseAsNav: 'Use as topic navigation',
+  facetType: 'Type',
+  facetStatus: 'Status',
+  facetVerdict: 'Verdict',
+  facetMonth: 'Month',
+  facetAll: 'all',
+  facetSearch: 'Filter by title…',
+  facetCount: '{n} document(s)',
+  backlinksNoDocument: 'Open a document of this workspace to see what links to it.',
+  backlinksCount: '{n} document link(s) here',
 };
 
 export const zh: Locale = {
@@ -719,6 +753,22 @@ export const zh: Locale = {
   workspaceSearchEmpty: '没有结果',
   frontmatterConfidence: '置信度',
   frontmatterListHint: '列表请在 YAML 源码中编辑',
+  tabTopics: '主题',
+  tabFilter: '筛选',
+  tabBacklinks: '反链',
+  topicsEdit: '编辑',
+  topicsMissing: '没有找到 {file}。可以新建它，或在文件树中右键某个 Markdown 文件选择“设为主题导航”。',
+  topicsEmpty: '导航文档的标题下还没有任何链接。',
+  topicsUseAsNav: '设为主题导航',
+  facetType: '类型',
+  facetStatus: '状态',
+  facetVerdict: '结论',
+  facetMonth: '月份',
+  facetAll: '全部',
+  facetSearch: '按标题过滤…',
+  facetCount: '{n} 篇文档',
+  backlinksNoDocument: '打开本工作区中的文档后，这里显示哪些文档链接到了它。',
+  backlinksCount: '有 {n} 处链接指向此文档',
 };
 
 export const locales: Record<string, Locale> = { en, zh };
