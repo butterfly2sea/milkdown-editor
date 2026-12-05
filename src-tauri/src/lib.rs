@@ -1,5 +1,6 @@
 mod doc_registry;
 mod reveal;
+mod secrets;
 
 use doc_registry::DocRegistry;
 use tauri::{Emitter, Manager};
@@ -344,7 +345,10 @@ pub fn run() {
             doc_registry::claim_document,
             doc_registry::release_document,
             doc_registry::focus_document_owner,
-            reveal::reveal_in_file_manager
+            reveal::reveal_in_file_manager,
+            secrets::secret_get,
+            secrets::secret_set,
+            secrets::secret_delete
         ])
         .setup(move |app| {
             // Clear stale WebView cache after version upgrade
