@@ -14,6 +14,7 @@ import { RemoteFileTree } from '../sidebar/remote-tree';
 import { TitleBar } from '../titlebar/titlebar';
 import { StatusBar } from '../statusbar/statusbar';
 import { FileManager, type FileTreeNode } from '../file/fs';
+import { storageFor } from '../storage/registry';
 import { FileTree } from '../sidebar/file-tree';
 import { exportHTML } from '../file/export-html';
 
@@ -29,6 +30,7 @@ import { installClipboardFallback } from '../utils/clipboard';
 import { ShortcutManager } from './shortcut-manager';
 import { AppStore } from './store';
 import { toast } from '../ui/toast';
+import { ReadOnlyStorageError } from '../storage/types';
 import {
   convertImageStorage,
   detectImageStorageState,
@@ -368,9 +370,9 @@ export class AppCoordinator {
     // fail, which at least reports something.
     if (!inTauri) return path;
     try {
-      const { exists } = await import('@tauri-apps/plugin-fs');
+      const storage = storageFor(path);
       for (const candidate of [path, `${path}.md`, `${path}.markdown`]) {
-        if (await exists(candidate)) return candidate;
+        if (await storage.stat(candidate)) return candidate;
       }
     } catch (err) {
       console.warn('[doc-link] existence check failed:', err);
@@ -432,6 +434,24 @@ export class AppCoordinator {
         toast(i18n.t.docAnchorNotFound.replace('{anchor}', anchor), 'warn');
       }
     }));
+  };
+
+  /** Replace the document on screen with `content`, as the saved state. */
+  const loadIntoEditor = (content: string, options?: { keepScroll?: boolean }) => {
+    const scrollTop = scrollerEl().scrollTop;
+    editorReady = false;  // Suppress onChange during load
+    editor.setMarkdown(content);
+    fileManager.setNormalizedBaseline(editor.getMarkdown());
+    if (sourceEditor.isVisible) sourceEditor.value = content;
+    updateImageStorageState(detectImageStorageState(editor.crepe) ?? 'local');
+    if (options?.keepScroll) {
+      requestAnimationFrame(() => { scrollerEl().scrollTop = scrollTop; });
+    } else {
+      root.scrollTop = 0;
+    }
+    statusBar.updateWordCount(content);
+    updateToc();
+    markEditorReady();
   };
 
   interface OpenOptions {
@@ -576,6 +596,14 @@ export class AppCoordinator {
     sourceEditor.isVisible ? generated : editor.preserveSource(original, generated)
   );
 
+  fileManager.resolveConflict = async (fileName, mine, theirs) => {
+    const { showMergeModal } = await import('../sync/merge-modal');
+    return showMergeModal(fileName, mine, theirs);
+  };
+  fileManager.onSavedContentReplaced = (content) => {
+    loadIntoEditor(content, { keepScroll: true });
+  };
+
   const saveAs = async (): Promise<boolean> => {
     if (imageStorageConversionBusy()) return false;
 
@@ -600,12 +628,23 @@ export class AppCoordinator {
     return success;
   };
 
+  const reportSaveFailure = () => {
+    const err = fileManager.lastError;
+    if (!err) return;
+    console.error('[file] save failed:', err);
+    toast(err instanceof ReadOnlyStorageError ? i18n.t.workspaceReadOnly : i18n.t.saveFailed, 'error');
+  };
+
   const saveFile = async () => {
     // No path yet → this is really a "Save As"; route it through the version
     // that checks ownership instead of FileManager's built-in fallback.
     if (!getCurrentFilePath()) {
-      if (!(await saveAs())) return;
+      if (!(await saveAs())) {
+        reportSaveFailure();
+        return;
+      }
     } else if (!(await fileManager.saveFile(getContent()))) {
+      reportSaveFailure();
       return;
     }
 
@@ -977,17 +1016,7 @@ export class AppCoordinator {
             : i18n.t.fileChangedReload;
           if (confirm(message)) {
             const content = await fileManager.reloadFile();
-            if (content !== null) {
-              editorReady = false;  // Suppress onChange during load
-              editor.setMarkdown(content);
-              fileManager.setNormalizedBaseline(editor.getMarkdown());
-              if (sourceEditor.isVisible) sourceEditor.value = content;
-              updateImageStorageState(detectImageStorageState(editor.crepe) ?? 'local');
-              root.scrollTop = 0;
-              statusBar.updateWordCount(content);
-              updateToc();
-              markEditorReady();
-            }
+            if (content !== null) loadIntoEditor(content);
           } else {
             await fileManager.dismissExternalChange();
           }

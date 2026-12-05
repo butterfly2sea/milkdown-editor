@@ -215,6 +215,10 @@ export interface Locale {
   // Default content
   welcomeTitle: string;
   welcomeSubtitle: string;
+
+  // Storage
+  saveFailed: string;
+  workspaceReadOnly: string;
 }
 
 export const en: Locale = {
@@ -394,6 +398,8 @@ export const en: Locale = {
   minutes: 'minutes',
   welcomeTitle: 'Welcome to Milkdown Editor',
   welcomeSubtitle: 'Start typing your markdown here...',
+  saveFailed: 'Could not save the file',
+  workspaceReadOnly: 'This workspace is open read-only (offline cache); changes cannot be saved',
 };
 
 export const zh: Locale = {
@@ -573,6 +579,8 @@ export const zh: Locale = {
   minutes: '分钟',
   welcomeTitle: '欢迎使用 Milkdown 编辑器',
   welcomeSubtitle: '在这里开始书写你的 Markdown...',
+  saveFailed: '保存文件失败',
+  workspaceReadOnly: '工作区以只读方式打开（离线缓存），无法保存修改',
 };
 
 export const locales: Record<string, Locale> = { en, zh };
