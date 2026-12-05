@@ -58,6 +58,10 @@
       "allow": [{ "path": "**" }]
     },
     {
+      "identifier": "fs:allow-rename",
+      "allow": [{ "path": "**" }]
+    },
+    {
       "identifier": "http:default",
       "allow": [
         { "url": "https://*" },

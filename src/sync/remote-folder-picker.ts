@@ -5,6 +5,7 @@ import { toast } from '../ui/toast';
 export function showRemoteFolderPicker(
   client: WebDAVClient,
   rootPath: string,
+  titleText: string = i18n.t.chooseLocalPath,
 ): Promise<string | null> {
   return new Promise((resolve) => {
     document.querySelector('.remote-picker-overlay')?.remove();
@@ -26,7 +27,7 @@ export function showRemoteFolderPicker(
 
     // Title
     const title = document.createElement('h3');
-    title.textContent = i18n.t.chooseLocalPath;
+    title.textContent = titleText;
     title.style.cssText = 'margin: 0 0 12px 0; font-size: 15px; color: var(--text-primary, #333);';
     modal.appendChild(title);
 

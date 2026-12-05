@@ -254,6 +254,23 @@ export class SearchBar {
     this.searchInput.select();
   }
 
+  /** Open the bar on a plain, case-insensitive search for `query` and land on
+   *  its `occurrence`-th match (0-based) — where a workspace search hit was. */
+  searchFor(query: string, occurrence = 0): void {
+    this.regexMode = false;
+    this.caseSensitive = false;
+    this.wholeWord = false;
+    this.syncToggleButtons();
+    this.show(false);
+    this.searchInput.value = query;
+    this.onSearchChange();
+    if (this.matches.length === 0) return;
+    this.currentIndex = Math.min(occurrence, this.matches.length - 1);
+    this.updateDecorations();
+    this.updateMatchCount();
+    this.scrollToCurrent();
+  }
+
   hide(): void {
     this.visible = false;
     this.el.style.display = 'none';

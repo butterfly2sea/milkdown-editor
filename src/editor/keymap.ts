@@ -14,6 +14,8 @@ export interface KeymapHandlers {
   localizeImages?: () => void;
   navBack?: () => void;
   navForward?: () => void;
+  quickOpen?: () => void;
+  searchWorkspace?: () => void;
 }
 
 /** Whether the event landed in text the user is editing. Only macOS cares:
@@ -48,6 +50,12 @@ export function registerKeymap(handlers: KeymapHandlers): () => void {
     } else if (ctrl && e.shiftKey && e.key === 'E') {
       e.preventDefault();
       handlers.exportMenu?.();
+    } else if (ctrl && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'p') {
+      e.preventDefault();
+      handlers.quickOpen?.();
+    } else if (ctrl && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') {
+      e.preventDefault();
+      handlers.searchWorkspace?.();
     } else if (ctrl && !e.shiftKey && e.key === 'f') {
       e.preventDefault();
       handlers.find?.();

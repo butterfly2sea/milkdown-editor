@@ -6,6 +6,8 @@ import { openLocalPath } from '../editor/link-open';
 import { findHeadingIndex, resolveDocLink, setDocLinkHandler } from '../editor/doc-link';
 import { DocHistory, type DocLocation } from './doc-history';
 import { EditorSelection } from '@codemirror/state';
+import { editorViewCtx } from '@milkdown/kit/core';
+import { TextSelection } from '@milkdown/kit/prose/state';
 import { ZoomController } from '../editor/zoom';
 import { SidebarTabs } from '../sidebar/sidebar-tabs';
 import { installSidebarResize } from '../sidebar/sidebar-resize';
@@ -13,7 +15,22 @@ import { TableOfContents } from '../sidebar/toc';
 import { RemoteFileTree } from '../sidebar/remote-tree';
 import { TitleBar } from '../titlebar/titlebar';
 import { StatusBar } from '../statusbar/statusbar';
-import { FileManager, type FileTreeNode } from '../file/fs';
+import { FileManager } from '../file/fs';
+import { WorkspaceController } from '../workspace/controller';
+import { installTreeActions } from '../workspace/tree-actions';
+import { installKnowledgeViews } from '../workspace/knowledge-views';
+import { setLinkCandidateSource } from '../editor/link-completion';
+import { editWorkspaceSettings, ensureDailyNote, giteaHistoryUrl } from '../workspace/workspace-actions';
+import { getWorkspaceSettings } from '../workspace/settings';
+import { locales } from '../i18n/locales';
+import { quickOpen as rankQuickOpen, searchText } from '../workspace/search';
+import { chooseRemoteWorkspace, prepareRemote, reconnect } from '../workspace/remote';
+import { addRecentFile, addRecentWorkspace, listRecent, removeRecent, type RecentItem } from '../workspace/recent';
+import { readWorkspaceFile, saveWorkspaceFile, WORKSPACE_EXT } from '../workspace/workspace-file';
+import { showPicker } from '../ui/picker';
+import { baseName, isRemotePath, rootPrefix } from '../storage/paths';
+import type { Workspace, WorkspaceDescriptor } from '../workspace/workspace';
+import { hasStorageFor, storageFor } from '../storage/registry';
 import { FileTree } from '../sidebar/file-tree';
 import { exportHTML } from '../file/export-html';
 
@@ -29,6 +46,7 @@ import { installClipboardFallback } from '../utils/clipboard';
 import { ShortcutManager } from './shortcut-manager';
 import { AppStore } from './store';
 import { toast } from '../ui/toast';
+import { ReadOnlyStorageError } from '../storage/types';
 import {
   convertImageStorage,
   detectImageStorageState,
@@ -131,7 +149,8 @@ export class AppCoordinator {
   const fileTree = new FileTree(sidebarTabs.filesEl);
   // Without a folder the tree has nothing to show, so the tab would only offer
   // a blank panel. It comes back the moment a folder is opened.
-  sidebarTabs.setTabVisible('files', fileManager.hasFolderOpen);
+  sidebarTabs.setTabVisible('files', false);
+  const workspaces = new WorkspaceController();
 
   const getCurrentFilePath = () => appStore.get('currentFilePath');
   const getCurrentFileName = () => {
@@ -236,8 +255,16 @@ export class AppCoordinator {
   // Reset initial unsaved state
   appStore.set('hasUnsavedChanges', false);
 
+  /** Keep the workspace index in step with what this editor wrote, so search
+   *  and backlinks see a save at once rather than on the next refresh. */
+  const noteSaved = () => {
+    const path = getCurrentFilePath();
+    if (path) workspaces.current?.index.update(path, fileManager.savedContent, fileManager.version);
+  };
+
   fileManager.onAutoSave = () => {
     appStore.set('hasUnsavedChanges', false);
+    noteSaved();
   };
   fileManager.setAutoSaveConfig(getAutoSaveConfig());
 
@@ -368,9 +395,9 @@ export class AppCoordinator {
     // fail, which at least reports something.
     if (!inTauri) return path;
     try {
-      const { exists } = await import('@tauri-apps/plugin-fs');
+      const storage = storageFor(path);
       for (const candidate of [path, `${path}.md`, `${path}.markdown`]) {
-        if (await exists(candidate)) return candidate;
+        if (await storage.stat(candidate)) return candidate;
       }
     } catch (err) {
       console.warn('[doc-link] existence check failed:', err);
@@ -434,6 +461,31 @@ export class AppCoordinator {
     }));
   };
 
+  /** A document from a workspace opened off its offline cache can be read but
+   *  not edited; everything else is editable. */
+  const syncReadOnly = () => {
+    const path = getCurrentFilePath();
+    editor.crepe.setReadonly(!!path && hasStorageFor(path) && storageFor(path).readOnly);
+  };
+
+  /** Replace the document on screen with `content`, as the saved state. */
+  const loadIntoEditor = (content: string, options?: { keepScroll?: boolean }) => {
+    const scrollTop = scrollerEl().scrollTop;
+    editorReady = false;  // Suppress onChange during load
+    editor.setMarkdown(content);
+    fileManager.setNormalizedBaseline(editor.getMarkdown());
+    if (sourceEditor.isVisible) sourceEditor.value = content;
+    updateImageStorageState(detectImageStorageState(editor.crepe) ?? 'local');
+    if (options?.keepScroll) {
+      requestAnimationFrame(() => { scrollerEl().scrollTop = scrollTop; });
+    } else {
+      root.scrollTop = 0;
+    }
+    statusBar.updateWordCount(content);
+    updateToc();
+    markEditorReady();
+  };
+
   interface OpenOptions {
     /** A heading to land on once the document is loaded. */
     anchor?: string | null;
@@ -455,6 +507,10 @@ export class AppCoordinator {
 
     const target = path ?? await fileManager.pickOpenPath();
     if (!target) return 'cancelled';
+    if (WORKSPACE_EXT.test(target)) {
+      await openWorkspaceFile(target);
+      return 'cancelled';
+    }
 
     // Captured before the prompts below, because it is the place being left.
     const from = captureLocation();
@@ -510,6 +566,8 @@ export class AppCoordinator {
     // keep showing (and, on save, write back) the previous file.
     if (sourceEditor.isVisible) sourceEditor.value = content;
     updateImageStorageState(detectImageStorageState(editor.crepe) ?? 'local');
+    syncReadOnly();
+    addRecentFile(target, isRemotePath(target) ? workspaces.current?.descriptor : undefined);
     if (options?.record !== false) docHistory.push(from);
     restoreView(options?.anchor, options?.scrollTop);
     statusBar.updateWordCount(content);
@@ -576,6 +634,14 @@ export class AppCoordinator {
     sourceEditor.isVisible ? generated : editor.preserveSource(original, generated)
   );
 
+  fileManager.resolveConflict = async (fileName, mine, theirs) => {
+    const { showMergeModal } = await import('../sync/merge-modal');
+    return showMergeModal(fileName, mine, theirs);
+  };
+  fileManager.onSavedContentReplaced = (content) => {
+    loadIntoEditor(content, { keepScroll: true });
+  };
+
   const saveAs = async (): Promise<boolean> => {
     if (imageStorageConversionBusy()) return false;
 
@@ -600,14 +666,27 @@ export class AppCoordinator {
     return success;
   };
 
+  const reportSaveFailure = () => {
+    const err = fileManager.lastError;
+    if (!err) return;
+    console.error('[file] save failed:', err);
+    toast(err instanceof ReadOnlyStorageError ? i18n.t.workspaceReadOnly : i18n.t.saveFailed, 'error');
+  };
+
   const saveFile = async () => {
     // No path yet → this is really a "Save As"; route it through the version
     // that checks ownership instead of FileManager's built-in fallback.
     if (!getCurrentFilePath()) {
-      if (!(await saveAs())) return;
+      if (!(await saveAs())) {
+        reportSaveFailure();
+        return;
+      }
     } else if (!(await fileManager.saveFile(getContent()))) {
+      reportSaveFailure();
       return;
     }
+
+    noteSaved();
 
     // Upload to WebDAV after save
     const filePath = getCurrentFilePath();
@@ -631,6 +710,7 @@ export class AppCoordinator {
     const previousPath = getCurrentFilePath();
     if (previousPath) void releaseDocument(previousPath);
     fileManager.newFile();
+    syncReadOnly();
     const newContent = '# Untitled\n\n';
     editorReady = false;  // Suppress onChange during load
     editor.setMarkdown(newContent);
@@ -641,31 +721,164 @@ export class AppCoordinator {
     markEditorReady();
   };
 
-  const showFolderTree = (tree: FileTreeNode) => {
+  setLinkCandidateSource(() => {
+    const workspace = workspaces.current;
+    const docPath = getCurrentFilePath();
+    if (!workspace || !docPath || !workspace.contains(docPath)) return null;
+    const candidates = [...workspace.index.files.values()]
+      .filter((f) => !f.isDir)
+      .map((f) => ({ path: f.path, label: workspace.index.docs.get(f.path)?.title ?? f.name }));
+    return { candidates, docPath };
+  });
+
+  const refreshKnowledgeViews = installKnowledgeViews({
+    sidebarTabs,
+    fileTree,
+    workspaces,
+    getCurrentPath: getCurrentFilePath,
+    open: (path, anchor) => { void openFile(path, { anchor }); },
+  });
+  eventManager.addCleanup(appStore.subscribe('currentFilePath', () => refreshKnowledgeViews()));
+
+  const renderWorkspaceTree = (workspace: Workspace) => {
+    fileTree.readOnly = workspace.offline;
+    fileTree.render(workspace.tree());
+    fileTree.setActiveFile(getCurrentFilePath());
+    refreshKnowledgeViews();
+    // A refresh may have picked up an outside edit of the open document.
+    void checkExternalChange().catch((err) => console.warn('[file] external change check failed:', err));
+  };
+
+  workspaces.onOpened = (workspace) => {
+    addRecentWorkspace(workspace.descriptor, workspace.name);
     sidebarEl.classList.add('open');
     sidebarTabs.setTabVisible('files', true);
-    fileTree.render(tree);
+    renderWorkspaceTree(workspace);
     sidebarTabs.setActiveTab('files');
+  };
+  workspaces.onIndexChanged = renderWorkspaceTree;
+  workspaces.onRefreshError = (err) => {
+    console.warn('[workspace] refresh failed:', err);
+    toast(i18n.t.fileTreeRefreshFailed, 'warn');
+  };
+  eventManager.addCleanup(() => workspaces.close());
+
+  const openFolderByPath = async (dirPath: string) => {
+    try {
+      await workspaces.openLocal(dirPath);
+    } catch (err) {
+      console.error('[file] open folder failed:', err);
+      toast(i18n.t.folderOpenFailed, 'error');
+    }
+  };
+
+  workspaces.prepare = prepareRemote;
+  workspaces.beforeRefresh = async (workspace) => {
+    await reconnect(workspace);
+    syncReadOnly();
+  };
+
+  const openWorkspace = async (descriptor: WorkspaceDescriptor) => {
+    try {
+      await workspaces.open(descriptor);
+      syncReadOnly();
+    } catch (err) {
+      console.error('[workspace] open failed:', err);
+      toast(descriptor.backend === 'local' ? i18n.t.folderOpenFailed : i18n.t.remoteWorkspaceOpenFailed, 'error');
+    }
+  };
+
+  const openWorkspaceFile = async (path: string) => {
+    let descriptor: WorkspaceDescriptor;
+    try {
+      descriptor = await readWorkspaceFile(path);
+    } catch (err) {
+      console.error('[workspace] workspace file unreadable:', err);
+      toast(i18n.t.workspaceFileFailed, 'error');
+      return;
+    }
+    await openWorkspace(descriptor);
+  };
+
+  const saveCurrentWorkspaceFile = async () => {
+    const workspace = workspaces.current;
+    if (!workspace) {
+      toast(i18n.t.noWorkspaceOpen, 'warn');
+      return;
+    }
+    try {
+      if (await saveWorkspaceFile(workspace)) toast(i18n.t.workspaceFileSaved, 'info');
+    } catch (err) {
+      console.error('[workspace] save workspace file failed:', err);
+      toast(i18n.t.workspaceFileFailed, 'error');
+    }
+  };
+
+  const recentDetail = (item: RecentItem): string => {
+    if (item.kind === 'workspace') {
+      const d = item.descriptor;
+      return d.backend === 'webdav' ? `${d.username}@${d.server}${d.root}` : d.root;
+    }
+    if (!isRemotePath(item.path)) return item.path;
+    const ws = item.workspace;
+    return `${ws ? `${ws.username}@${ws.server}` : ''}${item.path.slice(rootPrefix(item.path).length)}`;
+  };
+
+  const openRecent = async () => {
+    const chosen = await showPicker<RecentItem>({
+      placeholder: i18n.t.recentPlaceholder,
+      emptyText: i18n.t.recentEmpty,
+      items: (query) => {
+        const q = query.trim().toLowerCase();
+        return listRecent()
+          .map((item) => ({
+            label: item.kind === 'workspace' ? item.label : baseName(item.path),
+            detail: recentDetail(item),
+            icon: item.kind === 'file' ? '📄' : item.descriptor.backend === 'webdav' ? '🌐' : '📁',
+            value: item,
+          }))
+          .filter((row) => !q || `${row.label} ${row.detail}`.toLowerCase().includes(q));
+      },
+    });
+    if (!chosen) return;
+    const label = chosen.kind === 'workspace' ? chosen.label : baseName(chosen.path);
+    const drop = () => {
+      removeRecent(chosen);
+      toast(i18n.t.recentUnavailable.replace('{name}', label), 'warn');
+    };
+    if (chosen.kind === 'workspace') {
+      try {
+        await workspaces.open(chosen.descriptor);
+        syncReadOnly();
+      } catch (err) {
+        console.error('[recent] workspace open failed:', err);
+        drop();
+      }
+      return;
+    }
+    if (!hasStorageFor(chosen.path)) {
+      if (!chosen.workspace) {
+        drop();
+        return;
+      }
+      await openWorkspace(chosen.workspace);
+      if (!hasStorageFor(chosen.path)) return;
+    }
+    if ((await openFile(chosen.path)) === 'failed') removeRecent(chosen);
+  };
+
+  const openRemoteWorkspace = async () => {
+    const descriptor = await chooseRemoteWorkspace().catch((err) => {
+      console.error('[workspace] remote selection failed:', err);
+      toast(i18n.t.remoteWorkspaceOpenFailed, 'error');
+      return null;
+    });
+    if (descriptor) await openWorkspace(descriptor);
   };
 
   const openFolder = async () => {
-    const tree = await fileManager.openFolder();
-    if (tree) {
-      showFolderTree(tree);
-    } else if (fileManager.lastError) {
-      console.error('[file] open folder failed:', fileManager.lastError);
-      toast(i18n.t.folderOpenFailed, 'error');
-    }
-  };
-
-  const openFolderByPath = async (dirPath: string) => {
-    const tree = await fileManager.openFolderByPath(dirPath);
-    if (tree) {
-      showFolderTree(tree);
-    } else if (fileManager.lastError) {
-      console.error('[file] open folder failed:', fileManager.lastError);
-      toast(i18n.t.folderOpenFailed, 'error');
-    }
+    const dir = await workspaces.pickLocalFolder().catch(() => null);
+    if (dir) await openFolderByPath(dir);
   };
 
   // File tree click handler
@@ -673,22 +886,6 @@ export class AppCoordinator {
     openFile(path);
   };
 
-  // File tree refresh handler
-  fileTree.onRefresh = async () => {
-    if (fileManager.hasFolderOpen) {
-      const tree = await fileManager.refreshFolder();
-      if (tree) {
-        fileTree.render(tree);
-        const filePath = getCurrentFilePath();
-        if (filePath) {
-          fileTree.setActiveFile(filePath);
-        }
-      } else if (fileManager.lastError) {
-        console.error('[file] refresh tree failed:', fileManager.lastError);
-        toast(i18n.t.fileTreeRefreshFailed, 'error');
-      }
-    }
-  };
 
   // -- WebDAV Sync --
   const syncManager = new SyncManager(appStore);
@@ -706,7 +903,7 @@ export class AppCoordinator {
   statusBar.onSyncClick = () => syncManager.sync();
 
   // File tree sync callbacks
-  fileTree.onSyncFile = async (path) => {
+  const markFileForSync = async (path: string) => {
     if (!syncManager.isConfigured) return;
     const config = (await import('../sync/sync-config')).getSyncConfig();
     if (!config) return;
@@ -718,9 +915,40 @@ export class AppCoordinator {
     const remotePath = remoteFolder.replace(/\/+$/, '') + '/' + fileName;
     await syncManager.markForSync(path, remotePath);
   };
-  fileTree.onUnsyncFile = (path) => {
-    syncManager.unmarkSync(path);
+
+  const closeCurrentDocument = () => {
+    const previous = getCurrentFilePath();
+    if (previous) void releaseDocument(previous);
+    fileManager.newFile();
+    loadIntoEditor('');
+    syncReadOnly();
   };
+
+  installTreeActions({
+    workspaces,
+    fileTree,
+    getCurrentPath: getCurrentFilePath,
+    openFile: (path) => openFile(path),
+    saveIfDirty: async () => {
+      if (isUnsaved() && getCurrentFilePath()) await saveFile();
+      return !isUnsaved();
+    },
+    relocateCurrent: async (path) => {
+      const previous = getCurrentFilePath();
+      if (!previous || previous === path) return;
+      await claimDocument(path);
+      void releaseDocument(previous);
+      fileManager.relocate(path);
+      await fileManager.dismissExternalChange();
+    },
+    reloadCurrent: async () => {
+      const content = await fileManager.reloadFile();
+      if (content !== null) loadIntoEditor(content, { keepScroll: true });
+    },
+    closeCurrent: closeCurrentDocument,
+    syncFile: (path) => { void markFileForSync(path); },
+    unsyncFile: (path) => syncManager.unmarkSync(path),
+  });
 
   // Re-init sync when config changes in settings
   setOnSyncConfigChange(() => {
@@ -804,6 +1032,7 @@ export class AppCoordinator {
   // Initialize remote tree when sync is configured
   const initRemoteTree = async () => {
     if (syncManager.isConfigured) {
+      await syncManager.ready;
       const config = (await import('../sync/sync-config')).getSyncConfig();
       remoteTree.setClient(syncManager.webdavClient, config?.remotePath || '/');
     }
@@ -928,6 +1157,136 @@ export class AppCoordinator {
     }
   };
 
+  // -- Workspace navigation --
+
+  const requireWorkspace = (): Workspace | null => {
+    const workspace = workspaces.current;
+    if (!workspace) toast(i18n.t.noWorkspaceOpen, 'warn');
+    return workspace;
+  };
+
+  const showQuickOpen = async () => {
+    const workspace = requireWorkspace();
+    if (!workspace) return;
+    const rel = (path: string) => workspace.index.relative(path);
+    const chosen = await showPicker<{ path: string; heading: string | null }>({
+      placeholder: i18n.t.quickOpenPlaceholder,
+      emptyText: i18n.t.quickOpenEmpty,
+      items: (query) => rankQuickOpen(workspace.index.docs.values(), query, rel).map((hit) => ({
+        label: hit.heading ? `${hit.doc.title} › ${hit.heading}` : hit.doc.title,
+        detail: rel(hit.doc.path),
+        icon: hit.heading ? '#' : '📄',
+        value: { path: hit.doc.path, heading: hit.heading },
+      })),
+    });
+    if (chosen) await openFile(chosen.path, { anchor: chosen.heading });
+  };
+
+  const showWorkspaceSearch = async () => {
+    const workspace = requireWorkspace();
+    if (!workspace) return;
+    let lastQuery = '';
+    const chosen = await showPicker<{ path: string; occurrence: number }>({
+      placeholder: i18n.t.workspaceSearchPlaceholder,
+      emptyText: i18n.t.workspaceSearchEmpty,
+      debounce: 150,
+      items: (query) => {
+        lastQuery = query.trim();
+        return searchText(workspace.index.docs.values(), query).map((hit) => ({
+          label: hit.snippet,
+          detail: `${workspace.index.relative(hit.doc.path)}:${hit.line}`,
+          value: { path: hit.doc.path, occurrence: hit.occurrence },
+        }));
+      },
+    });
+    if (!chosen) return;
+    if ((await openFile(chosen.path)) !== 'opened') return;
+    // After the document has been laid out, or the matches have nowhere to go.
+    requestAnimationFrame(() => requestAnimationFrame(() => searchBar.searchFor(lastQuery, chosen.occurrence)));
+  };
+
+  const openDailyNote = async () => {
+    const workspace = requireWorkspace();
+    if (!workspace) return;
+    try {
+      const path = await ensureDailyNote(workspace);
+      fileTree.reveal(path);
+      await openFile(path);
+    } catch (err) {
+      console.error('[workspace] daily note failed:', err);
+      toast(i18n.t.dailyNoteFailed, 'error');
+    }
+  };
+
+  const openGiteaHistory = async (path = getCurrentFilePath()) => {
+    const workspace = requireWorkspace();
+    if (!workspace || !path) return;
+    if (!workspace.contains(path)) {
+      toast(i18n.t.giteaNotInWorkspace, 'warn');
+      return;
+    }
+    const gitea = getWorkspaceSettings(workspace.descriptor).gitea;
+    if (!gitea?.url) {
+      toast(i18n.t.giteaNotConfigured, 'warn');
+      return;
+    }
+    const url = giteaHistoryUrl(gitea.url, gitea.branch, workspace.index.relative(path));
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('open_url', { url });
+    } catch (err) {
+      console.error('[gitea] open failed:', err);
+      toast(i18n.t.tauriFeatureUnavailable, 'warn');
+    }
+  };
+
+  const openWorkspaceSettings = async () => {
+    const workspace = requireWorkspace();
+    if (workspace && await editWorkspaceSettings(workspace)) refreshKnowledgeViews();
+  };
+
+  {
+    const previousExtra = fileTree.extraMenuItems;
+    fileTree.extraMenuItems = (node) => {
+      const items = previousExtra?.(node) ?? [];
+      const gitea = workspaces.current && getWorkspaceSettings(workspaces.current.descriptor).gitea;
+      return gitea?.url ? [...items, { label: i18n.t.menuGiteaHistory, action: () => { void openGiteaHistory(node.path); } }] : items;
+    };
+  }
+
+  /** Jump to the "My Notes" section, appending it when the document has none.
+   *  Both languages' spelling count, so switching the UI language does not
+   *  start a second section. */
+  const goToAnnotations = () => {
+    if (!getCurrentFilePath() && !isUnsaved()) return;
+    const names = [...new Set([i18n.t.annotationHeading, ...Object.values(locales).map((l) => l.annotationHeading)])];
+    const headings = documentHeadings();
+    const found = headings.findIndex((h) => names.includes(h.text.trim()));
+    if (found !== -1) {
+      headings[found].scrollTo();
+      return;
+    }
+    const content = getContent().replace(/\s*$/, '');
+    const next = `${content}\n\n## ${i18n.t.annotationHeading}\n\n`;
+    if (sourceEditor.isVisible) {
+      const view = sourceEditor.view;
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: next }, selection: { anchor: next.length }, scrollIntoView: true });
+      view.focus();
+      return;
+    }
+    editor.setMarkdown(next, { addToHistory: true });
+    requestAnimationFrame(() => {
+      const after = documentHeadings();
+      const index = after.findIndex((h) => names.includes(h.text.trim()));
+      if (index !== -1) after[index].scrollTo();
+      editor.crepe.editor.action((ctx) => {
+        const view = ctx.get(editorViewCtx);
+        view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)).scrollIntoView());
+        view.focus();
+      });
+    });
+  };
+
   // -- Keyboard shortcuts --
 
   const shortcutManager = new ShortcutManager({
@@ -951,6 +1310,8 @@ export class AppCoordinator {
     localizeImages: () => changeImageStorage('local'),
     navBack: () => { void goBack(); },
     navForward: () => { void goForward(); },
+    quickOpen: () => { void showQuickOpen(); },
+    searchWorkspace: () => { void showWorkspaceSearch(); },
   });
   shortcutManager.init();
   eventManager.addCleanup(() => shortcutManager.dispose());
@@ -964,48 +1325,49 @@ export class AppCoordinator {
 
   // -- External file change detection & file tree refresh on window focus --
   let focusRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Someone else (often an AI agent) changed the open document. With nothing
+   *  unsaved here, simply show their version; otherwise merge the two. */
+  let externalCheckRunning = false;
+  const checkExternalChange = async () => {
+    const filePath = getCurrentFilePath();
+    if (!filePath || externalCheckRunning || imageStorageConversionInFlight) return;
+    externalCheckRunning = true;
+    try {
+      if (!(await fileManager.checkExternalChange())) return;
+      if (!isUnsaved()) {
+        const content = await fileManager.reloadFile();
+        if (content !== null && getCurrentFilePath() === filePath) {
+          loadIntoEditor(content, { keepScroll: true });
+          statusBar.showMessage(i18n.t.fileReloadedExternal, 'info');
+        }
+        return;
+      }
+      const stored = await fileManager.readStored();
+      if (!stored || getCurrentFilePath() !== filePath) return;
+      const { showMergeModal } = await import('../sync/merge-modal');
+      const merged = await showMergeModal(baseName(filePath), getContent(), stored.text);
+      if (getCurrentFilePath() !== filePath) return;
+      if (merged === null) {
+        // Keep the local edits; the next save will ask again.
+        await fileManager.dismissExternalChange();
+        return;
+      }
+      fileManager.adoptVersion(stored.version);
+      loadIntoEditor(merged, { keepScroll: true });
+      // What is stored is their version; the merge is an unsaved edit on top.
+      fileManager.setBaseContent(stored.text);
+      appStore.set('hasUnsavedChanges', merged !== stored.text);
+      if (merged !== stored.text) fileManager.scheduleAutoSave(merged);
+    } finally {
+      externalCheckRunning = false;
+    }
+  };
+
   const refreshOnFocus = async () => {
     if (imageStorageConversionInFlight) return;
     try {
-      // Check if current file was modified externally
-      const filePath = getCurrentFilePath();
-      if (filePath) {
-        const changed = await fileManager.checkExternalChange();
-        if (changed) {
-          const message = isUnsaved()
-            ? i18n.t.fileChangedDiscardReload
-            : i18n.t.fileChangedReload;
-          if (confirm(message)) {
-            const content = await fileManager.reloadFile();
-            if (content !== null) {
-              editorReady = false;  // Suppress onChange during load
-              editor.setMarkdown(content);
-              fileManager.setNormalizedBaseline(editor.getMarkdown());
-              if (sourceEditor.isVisible) sourceEditor.value = content;
-              updateImageStorageState(detectImageStorageState(editor.crepe) ?? 'local');
-              root.scrollTop = 0;
-              statusBar.updateWordCount(content);
-              updateToc();
-              markEditorReady();
-            }
-          } else {
-            await fileManager.dismissExternalChange();
-          }
-        }
-      }
-
-      // Refresh file tree if a folder is open
-      if (fileManager.hasFolderOpen) {
-        const tree = await fileManager.refreshFolderTopLevel();
-        if (tree) {
-          fileTree.render(tree);
-          // Re-highlight active file
-          const refreshedFilePath = getCurrentFilePath();
-          if (refreshedFilePath) {
-            fileTree.setActiveFile(refreshedFilePath);
-          }
-        }
-      }
+      await checkExternalChange();
+      await workspaces.refresh();
     } catch (err) {
       console.warn('[file] external change check failed:', err);
       statusBar.showMessage(i18n.t.externalChangeCheckFailed, 'warn');
@@ -1060,6 +1422,7 @@ export class AppCoordinator {
       lastOsOpenPath = path;
       lastOsOpenAt = now;
       if (isDir) openFolderByPath(path);
+      else if (WORKSPACE_EXT.test(path)) void openWorkspaceFile(path);
       else openFile(path);
     };
 
@@ -1068,6 +1431,15 @@ export class AppCoordinator {
         [MenuEvents.NEW]: () => newFile(),
         [MenuEvents.OPEN]: () => openFile(),
         [MenuEvents.OPEN_FOLDER]: () => openFolder(),
+        [MenuEvents.OPEN_REMOTE_WORKSPACE]: () => { void openRemoteWorkspace(); },
+        [MenuEvents.SAVE_WORKSPACE_FILE]: () => { void saveCurrentWorkspaceFile(); },
+        [MenuEvents.OPEN_RECENT]: () => { void openRecent(); },
+        [MenuEvents.DAILY_NOTE]: () => { void openDailyNote(); },
+        [MenuEvents.WORKSPACE_SETTINGS]: () => { void openWorkspaceSettings(); },
+        [MenuEvents.GITEA_HISTORY]: () => { void openGiteaHistory(); },
+        [MenuEvents.ANNOTATION]: () => goToAnnotations(),
+        [MenuEvents.QUICK_OPEN]: () => { void showQuickOpen(); },
+        [MenuEvents.SEARCH_WORKSPACE]: () => { void showWorkspaceSearch(); },
         [MenuEvents.SAVE]: () => saveFile(),
         [MenuEvents.SAVE_AS]: () => saveAs(),
         [MenuEvents.EXPORT_HTML]: () => {
@@ -1105,7 +1477,7 @@ export class AppCoordinator {
             if (isSynced) {
               syncManager.unmarkSync(filePath);
             } else {
-              fileTree.onSyncFile?.(filePath);
+              void markFileForSync(filePath);
             }
           }
         },
@@ -1260,7 +1632,7 @@ export class AppCoordinator {
             toast(i18n.t.dropFileCheckFailed, 'warn');
           }
           const mdFile = paths.find(
-            (p: string) => p.endsWith('.md') || p.endsWith('.markdown')
+            (p: string) => /\.(md|markdown|mdws)$/i.test(p)
           );
           if (mdFile) {
             openFile(mdFile);

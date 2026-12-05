@@ -1,13 +1,14 @@
 {
   "name": "milkdown-editor",
-  "version": "0.21.0",
+  "version": "0.22.0",
   "type": "module",
   "private": true,
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "test": "node scripts/run-tests.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "^6.2.4",

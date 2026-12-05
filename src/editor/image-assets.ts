@@ -1,10 +1,8 @@
+import { baseName, dirOf } from '../storage/paths';
+
 export const isTauri = (): boolean => '__TAURI_INTERNALS__' in window;
 
-const normalize = (path: string): string => path.replace(/\\/g, '/');
-
-export const dirOf = (path: string): string => normalize(path).split('/').slice(0, -1).join('/');
-
-export const baseName = (path: string): string => normalize(path).split('/').pop() ?? '';
+export { baseName, dirOf, isAbsolute, resolveLocalPath } from '../storage/paths';
 
 function assetsDirName(mdPath: string): string {
   return baseName(mdPath).replace(/\.(md|markdown)$/i, '') + '.assets';
@@ -61,14 +59,13 @@ export function bytesToDataUrl(bytes: Uint8Array, mime: string): Promise<string>
 }
 
 export async function saveToAssets(mdPath: string, bytes: Uint8Array, ext: string): Promise<string> {
-  const { mkdir, writeFile, exists } = await import('@tauri-apps/plugin-fs');
+  const { storageFor } = await import('../storage/registry');
+  const storage = storageFor(mdPath);
   const dirName = assetsDirName(mdPath);
   const dir = `${dirOf(mdPath)}/${dirName}`;
-  if (!(await exists(dir))) await mkdir(dir, { recursive: true });
+  if (!(await storage.stat(dir))) await storage.mkdir(dir);
   const unique = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   const fileName = `img-${unique}.${ext}`;
-  await writeFile(`${dir}/${fileName}`, bytes);
+  await storage.write(`${dir}/${fileName}`, bytes);
   return `${dirName}/${fileName}`;
 }
-
-export const isAbsolute = (path: string): boolean => /^([a-zA-Z]:[\\/]|\/)/.test(path);

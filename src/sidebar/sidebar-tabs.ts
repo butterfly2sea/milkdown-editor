@@ -1,88 +1,86 @@
-import { i18n } from '../i18n';
+import { i18n, type Locale } from '../i18n';
 
-export type SidebarTab = 'files' | 'toc' | 'remote';
+export type SidebarTab = 'files' | 'topics' | 'filter' | 'backlinks' | 'toc' | 'remote';
+
+const TABS: Array<{ id: SidebarTab; label: (t: Locale) => string }> = [
+  { id: 'files', label: (t) => t.tabFiles },
+  { id: 'topics', label: (t) => t.tabTopics },
+  { id: 'filter', label: (t) => t.tabFilter },
+  { id: 'backlinks', label: (t) => t.tabBacklinks },
+  { id: 'toc', label: (t) => t.tabOutline },
+  { id: 'remote', label: (t) => t.tabRemote },
+];
 
 export class SidebarTabs {
-  private tabBar: HTMLElement;
-  private filesBtn: HTMLButtonElement;
-  private tocBtn: HTMLButtonElement;
-  private remoteBtn: HTMLButtonElement;
-  private filesContainer: HTMLElement;
-  private tocContainer: HTMLElement;
-  private remoteContainer: HTMLElement;
+  private buttons = new Map<SidebarTab, HTMLButtonElement>();
+  private panels = new Map<SidebarTab, HTMLElement>();
   private activeTab: SidebarTab = 'toc';
   public onTabChange?: (tab: SidebarTab) => void;
 
   constructor(sidebarEl: HTMLElement) {
-    // Tab bar
-    this.tabBar = document.createElement('div');
-    this.tabBar.style.cssText = `
+    const tabBar = document.createElement('div');
+    tabBar.className = 'sidebar-tabbar';
+    tabBar.style.cssText = `
       display: flex;
       border-bottom: 1px solid var(--border-color, #e8e8e8);
       padding: 0;
       flex-shrink: 0;
+      overflow-x: auto;
+      scrollbar-width: none;
     `;
 
-    this.filesBtn = this.createTabBtn(i18n.t.tabFiles, 'files');
-    this.tocBtn = this.createTabBtn(i18n.t.tabOutline, 'toc');
-    this.remoteBtn = this.createTabBtn(i18n.t.tabRemote, 'remote');
+    for (const tab of TABS) {
+      const btn = this.createTabBtn(tab.label(i18n.t), tab.id);
+      this.buttons.set(tab.id, btn);
+      tabBar.appendChild(btn);
+      const panel = document.createElement('div');
+      panel.style.cssText = 'flex: 1; overflow-y: auto; display: none; min-height: 0;';
+      this.panels.set(tab.id, panel);
+    }
 
-    this.tabBar.appendChild(this.filesBtn);
-    this.tabBar.appendChild(this.tocBtn);
-    this.tabBar.appendChild(this.remoteBtn);
-
-    // Content containers
-    this.filesContainer = document.createElement('div');
-    this.filesContainer.style.cssText = 'flex: 1; overflow-y: auto; display: none;';
-
-    this.tocContainer = document.createElement('div');
-    this.tocContainer.style.cssText = 'flex: 1; overflow-y: auto; display: block;';
-
-    this.remoteContainer = document.createElement('div');
-    this.remoteContainer.style.cssText = 'flex: 1; overflow-y: auto; display: none;';
-
-    // Restructure sidebar: wrap existing content
     sidebarEl.style.display = 'flex';
     sidebarEl.style.flexDirection = 'column';
 
-    // Move existing sidebar children to files container
-    while (sidebarEl.firstChild) {
-      this.filesContainer.appendChild(sidebarEl.firstChild);
-    }
+    // Existing sidebar children belong to the files panel.
+    const files = this.panels.get('files')!;
+    while (sidebarEl.firstChild) files.appendChild(sidebarEl.firstChild);
 
-    sidebarEl.appendChild(this.tabBar);
-    sidebarEl.appendChild(this.filesContainer);
-    sidebarEl.appendChild(this.tocContainer);
-    sidebarEl.appendChild(this.remoteContainer);
+    sidebarEl.appendChild(tabBar);
+    for (const panel of this.panels.values()) sidebarEl.appendChild(panel);
 
+    // Workspace-only views stay hidden until a workspace is open.
+    for (const tab of ['topics', 'filter', 'backlinks'] as const) this.setTabVisible(tab, false);
     this.setActiveTab('toc');
 
-    // Update texts on language change
     i18n.onChange(() => {
-      this.filesBtn.textContent = i18n.t.tabFiles;
-      this.tocBtn.textContent = i18n.t.tabOutline;
-      this.remoteBtn.textContent = i18n.t.tabRemote;
+      for (const tab of TABS) this.buttons.get(tab.id)!.textContent = tab.label(i18n.t);
     });
   }
 
+  panel(tab: SidebarTab): HTMLElement {
+    return this.panels.get(tab)!;
+  }
+
   get filesEl(): HTMLElement {
-    return this.filesContainer;
+    return this.panel('files');
   }
 
   get tocEl(): HTMLElement {
-    return this.tocContainer;
+    return this.panel('toc');
   }
 
   get remoteEl(): HTMLElement {
-    return this.remoteContainer;
+    return this.panel('remote');
   }
 
   setActiveTab(tab: SidebarTab): void {
     this.activeTab = tab;
-    this.filesContainer.style.display = tab === 'files' ? 'block' : 'none';
-    this.tocContainer.style.display = tab === 'toc' ? 'block' : 'none';
-    this.remoteContainer.style.display = tab === 'remote' ? 'block' : 'none';
-    this.updateTabStyles();
+    for (const [id, panel] of this.panels) panel.style.display = id === tab ? 'block' : 'none';
+    for (const [id, btn] of this.buttons) {
+      const active = id === tab;
+      btn.style.borderBottom = active ? '2px solid var(--accent, #0366d6)' : '2px solid transparent';
+      btn.style.color = active ? 'var(--accent, #0366d6)' : 'var(--text-muted, #999)';
+    }
     this.onTabChange?.(tab);
   }
 
@@ -91,42 +89,23 @@ export class SidebarTabs {
   }
 
   setTabVisible(tab: SidebarTab, visible: boolean): void {
-    const btn = tab === 'files' ? this.filesBtn : tab === 'toc' ? this.tocBtn : this.remoteBtn;
-    btn.style.display = visible ? '' : 'none';
+    this.buttons.get(tab)!.style.display = visible ? '' : 'none';
     // Hiding the active tab strands the user on an empty panel, so fall back to
     // the outline — the only tab that is never hidden.
-    if (!visible && this.activeTab === tab) {
-      this.setActiveTab('toc');
-    }
-  }
-
-  private updateTabStyles(): void {
-    this.filesBtn.style.borderBottom = this.activeTab === 'files'
-      ? '2px solid var(--accent, #0366d6)' : '2px solid transparent';
-    this.filesBtn.style.color = this.activeTab === 'files'
-      ? 'var(--accent, #0366d6)' : 'var(--text-muted, #999)';
-
-    this.tocBtn.style.borderBottom = this.activeTab === 'toc'
-      ? '2px solid var(--accent, #0366d6)' : '2px solid transparent';
-    this.tocBtn.style.color = this.activeTab === 'toc'
-      ? 'var(--accent, #0366d6)' : 'var(--text-muted, #999)';
-
-    this.remoteBtn.style.borderBottom = this.activeTab === 'remote'
-      ? '2px solid var(--accent, #0366d6)' : '2px solid transparent';
-    this.remoteBtn.style.color = this.activeTab === 'remote'
-      ? 'var(--accent, #0366d6)' : 'var(--text-muted, #999)';
+    if (!visible && this.activeTab === tab) this.setActiveTab('toc');
   }
 
   private createTabBtn(text: string, tab: SidebarTab): HTMLButtonElement {
     const btn = document.createElement('button');
     btn.textContent = text;
     btn.style.cssText = `
-      flex: 1;
+      flex: 1 0 auto;
       padding: 6px 8px;
       font-size: 11px;
       font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.5px;
+      white-space: nowrap;
       border: none;
       border-bottom: 2px solid transparent;
       background: transparent;

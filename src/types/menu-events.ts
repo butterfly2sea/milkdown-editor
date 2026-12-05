@@ -22,6 +22,15 @@ export const MenuEvents = {
   LANG_ZH: 'menu-lang-zh',
   SETTINGS: 'menu-settings',
   ABOUT: 'menu-about',
+  ANNOTATION: 'menu-annotation',
+  GITEA_HISTORY: 'menu-gitea-history',
+  WORKSPACE_SETTINGS: 'menu-workspace-settings',
+  DAILY_NOTE: 'menu-daily-note',
+  SEARCH_WORKSPACE: 'menu-search-workspace',
+  QUICK_OPEN: 'menu-quick-open',
+  SAVE_WORKSPACE_FILE: 'menu-save-workspace-file',
+  OPEN_RECENT: 'menu-open-recent',
+  OPEN_REMOTE_WORKSPACE: 'menu-open-remote-workspace',
 } as const;
 
 export type MenuEvent = typeof MenuEvents[keyof typeof MenuEvents];

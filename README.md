@@ -34,6 +34,10 @@ A Typora-like WYSIWYG Markdown editor built with [Milkdown](https://milkdown.dev
 
 * **File Management** — Open files/folders, save, configurable auto-save
 
+* **Knowledge Workspaces** — Open a local folder or a WebDAV directory as a workspace: full-text search, quick open, backlinks, topic navigation, frontmatter facets, and link-preserving rename/move — the same for both backends
+
+* **Remote Workspaces** — Read and write a WebDAV server directly (no local mirror), ETag-protected saves, offline read-only cache, `.mdws` workspace files you can double-click, passwords in the system keychain
+
 * **Export** — Export to HTML (with embedded styles) or PDF (via print)
 
 * **Themes** — Light and dark mode with smooth transitions
@@ -149,6 +153,46 @@ Local images render through Tauri's asset protocol while Markdown keeps portable
 * **File → Show in File Manager** opens the current document's folder with the file selected (Explorer / Finder / your Linux file manager).
 * **One window per document** — you can run several windows at once, but a document that is already open somewhere will not open a second time. Opening it again brings the window that has it to the front instead, so two auto-saving copies can never overwrite each other.
 
+### Workspaces
+
+Opening a single file works as before. Opening a **folder** or a **WebDAV directory** opens a *workspace*: a root plus the storage it lives on. Every feature below is written once against that storage and works identically locally and remotely.
+
+* **File → Open Folder…** opens a local workspace; **File → Open Remote Workspace…** lets you pick a saved WebDAV server (or add one) and a directory on it. The server is read and written directly — there is no local copy to keep in sync. Saves carry `If-Match`; if someone (say an AI agent) changed the file first, the diff-merge dialog opens instead of overwriting.
+* **Workspace files (`.mdws`)** — **File → Save Workspace File…** writes a tiny JSON file such as `{"version":1,"backend":"webdav","server":"https://dav.example.com","root":"/kb","username":"me"}`. Double-click it (it is associated with the app) to reopen the workspace, like a folder. It never contains a password: passwords are stored per server + user in the system keychain (Keychain / Credential Manager / Secret Service). `"backend":"local"` with a local `root` (relative roots are resolved against the `.mdws` file) works the same way.
+* **Offline** — remote workspaces keep their Markdown and index in the app data directory (`cache/<hash>/`). When the server cannot be reached, the workspace opens read-only from that cache and becomes editable again as soon as the server answers. Deleting the cache loses nothing.
+* **File → Open Recent…** lists local folders, remote workspaces and files together.
+* **Ignore rules** — `.gitignore` files are honoured; `.git/`, `node_modules/` and audio/video under any `raw/` folder are skipped when indexing.
+* The index refreshes on window focus and every two minutes, re-reading only files whose ETag / modification time changed.
+
+#### Sidebar views
+
+| Tab | Shows |
+| --- | ----- |
+| Files | The folder tree. Right-click for new file/folder, rename, move to…, copy to…, delete; drag entries onto folders to move them. |
+| Topics | A navigation tree built from one Markdown file (default `index.md`): its headings and the links listed under them. A document can appear under many topics; edit the file to reorganise. Right-click any Markdown file → *Use as topic navigation* to pick another one. |
+| Filter | Documents faceted by frontmatter — type, status, verdict and month (`date` / `created` / `updated`) — plus a title filter. |
+| Backlinks | Every document that links to the one on screen, with the line. |
+
+#### Links that survive reorganising
+
+Renaming or moving a file or folder inside a workspace rewrites relative links in both directions: links *to* what moved, and the moved documents' own links and images. The original spelling is kept (angle brackets, `./`, percent-encoding, omitted `.md`, `#anchors`). A Markdown file takes its `<name>.assets` folder along. **Copy to… / Move to…** also accept another workspace — local or remote — as the destination.
+
+#### Finding things
+
+* `Ctrl+P` — quick open by file name, title (frontmatter `title`/`name` or first heading) or any section heading.
+* `Ctrl+Shift+F` — full-text search across the workspace; results show `file:line` and a snippet, and opening one lands on that match.
+* Type `](` in a document to get a list of workspace files; the relative path is computed for you.
+
+#### Knowledge-base helpers
+
+* **Frontmatter** — any YAML key is shown and editable; `status`, `verdict`, `confidence` and `type` appear as badges.
+* **External edits** — when the open file changes on disk or on the server and you have no unsaved edits, it reloads silently; otherwise the diff-merge dialog opens.
+* **Edit → Go to My Notes** (`Ctrl+Shift+M`) jumps to the `## My Notes` / `## 我的批注` section, creating it at the end if missing.
+* **File → Today's Note** (`Ctrl+Shift+D`) opens or creates `notes/日记/YYYY-MM-DD.md` (folder configurable).
+* **File → View History in Gitea** opens the current file's commit history; set the repository in **File → Workspace Settings…** (or a `gitea` entry in the `.mdws` file).
+* **Video** — `![](../raw/talk.mp4)` plays inline; timestamps such as `12:34` or `[01:02:03]` in the same document seek it when clicked. Remote videos stream with Range requests.
+* **Paste a URL** with nothing selected and it becomes a link titled with the page's `<title>`.
+
 ### Opening `.md` files with Milkdown (macOS)
 
 Select any `.md` file in Finder, press `Cmd+I`, pick **Milkdown Editor** under *Open with*, then click **Change All…**.
@@ -192,6 +236,12 @@ Then set the default app again with `Cmd+I`.
 | Localize images         | `Ctrl+Alt+I`                                      |
 | Toggle sidebar / theme  | `Ctrl+\` / `Ctrl+/`                               |
 | Export menu             | `Ctrl+Shift+E`                                    |
+| Quick open              | `Ctrl+P`                                          |
+| Search in workspace     | `Ctrl+Shift+F`                                    |
+| Go to My Notes          | `Ctrl+Shift+M`                                    |
+| Today's note            | `Ctrl+Shift+D`                                    |
+
+On macOS, use `Cmd` wherever the table says `Ctrl` and `Option` for `Alt`.
 
 ## Screenshots
 
@@ -216,6 +266,9 @@ npm install
 # Run in development mode
 npm run tauri dev
 
+# Unit tests (path resolution, link rewriting, ignore rules, search…)
+npm test
+
 # Build for production
 npm run tauri build
 ```
@@ -229,7 +282,9 @@ src/                        # Frontend (TypeScript)
 │   ├── setup.ts            # Editor initialization
 │   └── plugins/            # MathLive, PlantUML, custom plugins
 ├── file/                   # File operations & export
-├── sidebar/                # File tree sidebar
+├── storage/                # Storage interface: local filesystem, WebDAV, path resolution
+├── workspace/              # Workspaces, in-memory index, search, link rewriting, file operations
+├── sidebar/                # File tree, topics, filter and backlinks views
 ├── titlebar/               # Title bar
 ├── statusbar/              # Status bar (word count, theme, export, language)
 ├── i18n/                   # Internationalization (en, zh)

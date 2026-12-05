@@ -1,7 +1,7 @@
-import type { FileTreeNode } from '../file/fs';
+import type { FileTreeNode } from '../workspace/workspace';
 import type { SyncFileStatus } from '../app/store';
 import { i18n } from '../i18n';
-import { toast } from '../ui/toast';
+import { showContextMenu, type MenuItem } from '../ui/context-menu';
 
 /** The row already clips, but a flex child defaults to `min-width: auto` and so
  *  refuses to shrink below its text — which is why long names used to run off
@@ -14,17 +14,29 @@ const NAME_STYLE = `
   white-space: nowrap;
 `;
 
+export type TreeCommand =
+  | 'open' | 'newFile' | 'newFolder' | 'rename' | 'delete'
+  | 'moveTo' | 'copyTo' | 'refresh' | 'sync' | 'unsync';
+
+/** Dragging starts only once the pointer has really moved, so a click with a
+ *  slightly shaky hand still opens the file. */
+const DRAG_THRESHOLD = 5;
+
 export class FileTree {
   private el: HTMLElement;
   private currentFile: string | null = null;
   private expandedPaths: Set<string> = new Set();
   private syncStatuses: Map<string, SyncFileStatus> = new Map();
   private lastTree: FileTreeNode | null = null;
+  private suppressClick = false;
   public onFileSelect?: (path: string) => void;
-  public onSyncFile?: (path: string) => void;
-  public onUnsyncFile?: (path: string) => void;
-  public onRefresh?: () => void;
+  public onCommand?: (command: TreeCommand, node: FileTreeNode) => void;
+  /** An entry was dragged onto a directory. */
+  public onMove?: (path: string, targetDir: string) => void;
+  /** Extra context-menu entries for a node, added by other features. */
+  public extraMenuItems?: (node: FileTreeNode) => MenuItem[];
   public syncEnabled = false;
+  public readOnly = false;
 
   constructor(container: HTMLElement) {
     this.el = document.createElement('div');
@@ -35,41 +47,42 @@ export class FileTree {
     `;
     container.appendChild(this.el);
 
-    // Right-click on blank area shows refresh menu
     this.el.addEventListener('contextmenu', (e) => {
-      // Only trigger on blank area (not on file/folder items)
       if ((e.target as HTMLElement).closest('.file-tree-item')) return;
       e.preventDefault();
-      this.showBlankContextMenu(e);
+      if (this.lastTree) this.showMenu(e, this.lastTree, true);
     });
+  }
+
+  private syncIconFor(status: SyncFileStatus | undefined): { text: string; color: string } | null {
+    if (!status) return null;
+    if (status === 'synced') return { text: '✓', color: '#38a169' };
+    if (status === 'syncing') return { text: '↻', color: 'var(--accent, #0366d6)' };
+    return { text: '✗', color: '#e53e3e' };
   }
 
   updateSyncStatuses(statuses: Map<string, SyncFileStatus>): void {
     this.syncStatuses = statuses;
-    // Update existing sync icons without full re-render
-    const items = this.el.querySelectorAll('.file-tree-item[data-filepath]');
-    items.forEach((item) => {
-      const el = item as HTMLElement;
-      const path = el.dataset.filepath!;
-      const iconEl = el.querySelector('.sync-icon') as HTMLElement;
-      const status = this.syncStatuses.get(path);
-      if (iconEl) {
-        if (status) {
-          iconEl.textContent = status === 'synced' ? '\u2713' : status === 'syncing' ? '\u21bb' : '\u2717';
-          iconEl.style.color = status === 'synced' ? '#38a169' : status === 'syncing' ? 'var(--accent, #0366d6)' : '#e53e3e';
-          iconEl.style.display = '';
-        } else {
-          iconEl.style.display = 'none';
-        }
+    this.el.querySelectorAll<HTMLElement>('.file-tree-item[data-filepath]').forEach((item) => {
+      const iconEl = item.querySelector<HTMLElement>('.sync-icon');
+      if (!iconEl) return;
+      const icon = this.syncIconFor(this.syncStatuses.get(item.dataset.filepath!));
+      iconEl.style.display = icon ? '' : 'none';
+      if (icon) {
+        iconEl.textContent = icon.text;
+        iconEl.style.color = icon.color;
       }
     });
   }
 
   render(tree: FileTreeNode): void {
     this.lastTree = tree;
+    const scrollTop = this.el.scrollTop;
     this.el.innerHTML = '';
 
     const header = document.createElement('div');
+    header.className = 'file-tree-root';
+    header.dataset.dirpath = tree.path;
     header.style.cssText = `
       padding: 4px 12px 8px;
       font-size: 11px;
@@ -79,11 +92,12 @@ export class FileTree {
       letter-spacing: 0.5px;
     `;
     header.textContent = tree.name;
+    header.title = tree.path;
     this.el.appendChild(header);
 
-    if (tree.children) {
-      this.renderNodes(tree.children, this.el, 0);
-    }
+    if (tree.children) this.renderNodes(tree.children, this.el, 0);
+    this.setActiveFile(this.currentFile);
+    this.el.scrollTop = scrollTop;
   }
 
   private renderNodes(nodes: FileTreeNode[], container: HTMLElement, depth: number): void {
@@ -102,316 +116,170 @@ export class FileTree {
         overflow: hidden;
         text-overflow: ellipsis;
       `;
+      const icon = document.createElement('span');
+      icon.style.cssText = 'font-size: 10px; width: 12px; text-align: center; flex-shrink: 0;';
+      const nameSpan = document.createElement('span');
+      nameSpan.textContent = node.name;
+      nameSpan.title = node.name;
+      nameSpan.style.cssText = NAME_STYLE;
+      item.append(icon, nameSpan);
+      item.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.showMenu(e, node, false);
+      });
+      item.addEventListener('mouseenter', () => {
+        if (this.currentFile !== node.path) item.style.background = 'var(--sidebar-hover, #e8e8e8)';
+      });
+      item.addEventListener('mouseleave', () => {
+        if (this.currentFile !== node.path && !item.classList.contains('drop-target')) item.style.background = 'transparent';
+      });
+      this.enableDrag(item, node);
+      container.appendChild(item);
 
       if (node.isDir) {
+        item.dataset.dirpath = node.path;
+        const childContainer = document.createElement('div');
         // Preserve expansion state across refreshes; default to expanded
         let expanded = this.expandedPaths.has(node.path) || !this.expandedPaths.size;
         if (expanded) this.expandedPaths.add(node.path);
-        const arrow = document.createElement('span');
-        arrow.textContent = expanded ? '▾' : '▸';
-        arrow.style.cssText = 'font-size: 10px; width: 12px; text-align: center;';
-
-        const childContainer = document.createElement('div');
-        const nameSpan = document.createElement('span');
-        nameSpan.textContent = node.name;
-        nameSpan.title = node.name;
-        nameSpan.style.cssText = NAME_STYLE;
-
-        item.appendChild(arrow);
-        item.appendChild(nameSpan);
-
-        item.addEventListener('click', () => {
-          expanded = !expanded;
-          arrow.textContent = expanded ? '▾' : '▸';
+        const paint = () => {
+          icon.textContent = expanded ? '▾' : '▸';
           childContainer.style.display = expanded ? 'block' : 'none';
-          if (expanded) {
-            this.expandedPaths.add(node.path);
-          } else {
-            this.expandedPaths.delete(node.path);
-          }
+        };
+        paint();
+        item.addEventListener('click', () => {
+          if (this.suppressClick) return;
+          expanded = !expanded;
+          if (expanded) this.expandedPaths.add(node.path);
+          else this.expandedPaths.delete(node.path);
+          paint();
         });
-
-        item.addEventListener('mouseenter', () => {
-          item.style.background = 'var(--sidebar-hover, #e8e8e8)';
-        });
-        item.addEventListener('mouseleave', () => {
-          item.style.background = 'transparent';
-        });
-
-        item.addEventListener('contextmenu', (e) => {
-          e.preventDefault();
-          this.showContextMenu(e, node);
-        });
-
-        container.appendChild(item);
-        childContainer.style.display = expanded ? 'block' : 'none';
         container.appendChild(childContainer);
-
-        if (node.children) {
-          this.renderNodes(node.children, childContainer, depth + 1);
-        }
+        if (node.children) this.renderNodes(node.children, childContainer, depth + 1);
       } else {
-        const icon = document.createElement('span');
         icon.textContent = '📄';
-        icon.style.cssText = 'font-size: 11px; width: 12px; text-align: center;';
-
-        const nameSpan = document.createElement('span');
-        nameSpan.textContent = node.name;
-        nameSpan.title = node.name;
-        nameSpan.style.cssText = NAME_STYLE;
-
-        // Sync status icon (only shown for synced files)
+        icon.style.fontSize = '11px';
         const syncIcon = document.createElement('span');
         syncIcon.className = 'sync-icon';
-        const fileStatus = this.syncStatuses.get(node.path);
-        if (fileStatus) {
-          syncIcon.textContent = fileStatus === 'synced' ? '\u2713' : fileStatus === 'syncing' ? '\u21bb' : '\u2717';
-          syncIcon.style.cssText = `font-size: 11px; flex-shrink: 0; color: ${fileStatus === 'synced' ? '#38a169' : fileStatus === 'syncing' ? 'var(--accent, #0366d6)' : '#e53e3e'};`;
-        } else {
-          syncIcon.style.display = 'none';
-        }
-
-        item.appendChild(icon);
-        item.appendChild(nameSpan);
+        const status = this.syncIconFor(this.syncStatuses.get(node.path));
+        syncIcon.style.cssText = `font-size: 11px; flex-shrink: 0; color: ${status?.color ?? 'inherit'};`;
+        if (status) syncIcon.textContent = status.text;
+        else syncIcon.style.display = 'none';
         item.appendChild(syncIcon);
-
+        item.dataset.filepath = node.path;
         item.addEventListener('click', () => {
+          if (this.suppressClick) return;
           this.setActiveFile(node.path);
           this.onFileSelect?.(node.path);
         });
-
-        item.addEventListener('mouseenter', () => {
-          if (this.currentFile !== node.path) {
-            item.style.background = 'var(--sidebar-hover, #e8e8e8)';
-          }
-        });
-        item.addEventListener('mouseleave', () => {
-          if (this.currentFile !== node.path) {
-            item.style.background = 'transparent';
-          }
-        });
-
-        // Right-click context menu for files
-        item.addEventListener('contextmenu', (e) => {
-          e.preventDefault();
-          this.showFileContextMenu(e, node);
-        });
-
-        item.dataset.filepath = node.path;
-        container.appendChild(item);
       }
     }
   }
 
   setActiveFile(path: string | null): void {
     this.currentFile = path;
-    const items = this.el.querySelectorAll('.file-tree-item');
-    items.forEach((item) => {
-      const el = item as HTMLElement;
-      if (path && el.dataset.filepath === path) {
-        el.style.background = 'var(--accent, #0366d6)';
-        el.style.color = '#fff';
-      } else {
-        el.style.background = 'transparent';
-        el.style.color = 'var(--text-primary, #333)';
-      }
+    this.el.querySelectorAll<HTMLElement>('.file-tree-item').forEach((el) => {
+      const active = !!path && el.dataset.filepath === path;
+      el.style.background = active ? 'var(--accent, #0366d6)' : 'transparent';
+      el.style.color = active ? '#fff' : 'var(--text-primary, #333)';
     });
   }
 
-  private showContextMenu(e: MouseEvent, node: FileTreeNode): void {
-    document.querySelector('.ctx-menu')?.remove();
-
-    const menu = document.createElement('div');
-    menu.className = 'ctx-menu';
-    menu.style.cssText = `
-      position: fixed;
-      left: ${e.clientX}px;
-      top: ${e.clientY}px;
-      background: var(--bg-elevated, #fff);
-      border: 1px solid var(--border-color, #e8e8e8);
-      border-radius: 6px;
-      box-shadow: var(--shadow-md);
-      overflow: hidden;
-      z-index: 200;
-      min-width: 120px;
-    `;
-
-    const items = [
-      {
-        label: 'New File',
-        action: async () => {
-          const name = prompt(i18n.t.fileName);
-          if (!name) return;
-          const fileName = name.endsWith('.md') ? name : name + '.md';
-          try {
-            const { writeTextFile } = await import('@tauri-apps/plugin-fs');
-            await writeTextFile(`${node.path}/${fileName}`, '');
-          } catch (err) {
-            console.error('[file-tree] create file failed:', err);
-            toast(i18n.t.createFailed, 'error');
-          }
-        },
-      },
-    ];
-
-    for (const item of items) {
-      const btn = document.createElement('button');
-      btn.textContent = item.label;
-      btn.style.cssText = `
-        display: block;
-        width: 100%;
-        padding: 6px 12px;
-        border: none;
-        background: transparent;
-        color: var(--text-primary, #333);
-        cursor: pointer;
-        font-size: 12px;
-        text-align: left;
-      `;
-      btn.addEventListener('mouseenter', () => {
-        btn.style.background = 'var(--sidebar-hover, #e8e8e8)';
-      });
-      btn.addEventListener('mouseleave', () => {
-        btn.style.background = 'transparent';
-      });
-      btn.addEventListener('click', () => {
-        menu.remove();
-        item.action();
-      });
-      menu.appendChild(btn);
+  /** Expand every directory on the way to `path`, so a new file is visible. */
+  reveal(path: string): void {
+    for (let dir = path.slice(0, path.lastIndexOf('/')); dir.includes('/'); dir = dir.slice(0, dir.lastIndexOf('/'))) {
+      this.expandedPaths.add(dir);
     }
-
-    document.body.appendChild(menu);
-    const close = (ev: MouseEvent) => {
-      if (!menu.contains(ev.target as Node)) {
-        menu.remove();
-        document.removeEventListener('click', close);
-      }
-    };
-    setTimeout(() => document.addEventListener('click', close), 0);
   }
 
-  private showFileContextMenu(e: MouseEvent, node: FileTreeNode): void {
-    document.querySelector('.ctx-menu')?.remove();
-
-    const menu = document.createElement('div');
-    menu.className = 'ctx-menu';
-    menu.style.cssText = `
-      position: fixed;
-      left: ${e.clientX}px;
-      top: ${e.clientY}px;
-      background: var(--bg-elevated, #fff);
-      border: 1px solid var(--border-color, #e8e8e8);
-      border-radius: 6px;
-      box-shadow: var(--shadow-md);
-      overflow: hidden;
-      z-index: 200;
-      min-width: 150px;
-    `;
-
-    const items: { label: string; action: () => void }[] = [];
-
-    // Open file
-    items.push({
-      label: i18n.t.menuOpen,
-      action: () => {
-        this.setActiveFile(node.path);
-        this.onFileSelect?.(node.path);
-      },
-    });
-
-    // Sync options (only if WebDAV is configured)
-    if (this.syncEnabled) {
-      const isSynced = this.syncStatuses.has(node.path);
-      if (isSynced) {
-        items.push({
-          label: i18n.t.unsyncFromWebdav,
-          action: () => this.onUnsyncFile?.(node.path),
-        });
-      } else {
-        items.push({
-          label: i18n.t.syncToWebdav,
-          action: () => this.onSyncFile?.(node.path),
-        });
-      }
+  private showMenu(e: MouseEvent, node: FileTreeNode, isRoot: boolean): void {
+    const t = i18n.t;
+    const run = (command: TreeCommand) => () => this.onCommand?.(command, node);
+    const items: MenuItem[] = [];
+    if (!node.isDir) items.push({ label: t.menuOpen, action: run('open') });
+    if (node.isDir && !this.readOnly) {
+      items.push({ label: t.newFile, action: run('newFile') }, { label: t.newFolder, action: run('newFolder') });
     }
-
-    for (const item of items) {
-      const btn = document.createElement('button');
-      btn.textContent = item.label;
-      btn.style.cssText = `
-        display: block;
-        width: 100%;
-        padding: 6px 12px;
-        border: none;
-        background: transparent;
-        color: var(--text-primary, #333);
-        cursor: pointer;
-        font-size: 12px;
-        text-align: left;
-      `;
-      btn.addEventListener('mouseenter', () => { btn.style.background = 'var(--sidebar-hover, #e8e8e8)'; });
-      btn.addEventListener('mouseleave', () => { btn.style.background = 'transparent'; });
-      btn.addEventListener('click', () => { menu.remove(); item.action(); });
-      menu.appendChild(btn);
+    if (!isRoot && !this.readOnly) {
+      items.push(
+        { separator: true },
+        { label: t.treeRename, action: run('rename') },
+        { label: t.treeMoveTo, action: run('moveTo') },
+      );
     }
-
-    document.body.appendChild(menu);
-    const close = (ev: MouseEvent) => {
-      if (!menu.contains(ev.target as Node)) {
-        menu.remove();
-        document.removeEventListener('click', close);
-      }
-    };
-    setTimeout(() => document.addEventListener('click', close), 0);
+    if (!isRoot) items.push({ label: t.treeCopyTo, action: run('copyTo') });
+    if (!isRoot && !this.readOnly) items.push({ label: t.treeDelete, action: run('delete'), danger: true });
+    if (!node.isDir && this.syncEnabled) {
+      items.push({ separator: true });
+      items.push(this.syncStatuses.has(node.path)
+        ? { label: t.unsyncFromWebdav, action: run('unsync') }
+        : { label: t.syncToWebdav, action: run('sync') });
+    }
+    const extra = this.extraMenuItems?.(node) ?? [];
+    if (extra.length) items.push({ separator: true }, ...extra);
+    items.push({ separator: true }, { label: t.refreshFileTree, action: run('refresh') });
+    showContextMenu(e, items);
   }
 
-  private showBlankContextMenu(e: MouseEvent): void {
-    document.querySelector('.ctx-menu')?.remove();
+  private enableDrag(item: HTMLElement, node: FileTreeNode): void {
+    item.addEventListener('mousedown', (down) => {
+      if (down.button !== 0 || this.readOnly) return;
+      const startX = down.clientX;
+      const startY = down.clientY;
+      let ghost: HTMLElement | null = null;
+      let target: HTMLElement | null = null;
 
-    const menu = document.createElement('div');
-    menu.className = 'ctx-menu';
-    menu.style.cssText = `
-      position: fixed;
-      left: ${e.clientX}px;
-      top: ${e.clientY}px;
-      background: var(--bg-elevated, #fff);
-      border: 1px solid var(--border-color, #e8e8e8);
-      border-radius: 6px;
-      box-shadow: var(--shadow-md);
-      overflow: hidden;
-      z-index: 200;
-      min-width: 120px;
-    `;
-
-    const btn = document.createElement('button');
-    btn.textContent = i18n.t.refreshFileTree;
-    btn.style.cssText = `
-      display: block;
-      width: 100%;
-      padding: 6px 12px;
-      border: none;
-      background: transparent;
-      color: var(--text-primary, #333);
-      cursor: pointer;
-      font-size: 12px;
-      text-align: left;
-    `;
-    btn.addEventListener('mouseenter', () => { btn.style.background = 'var(--sidebar-hover, #e8e8e8)'; });
-    btn.addEventListener('mouseleave', () => { btn.style.background = 'transparent'; });
-    btn.addEventListener('click', () => {
-      menu.remove();
-      this.onRefresh?.();
+      const clearTarget = () => {
+        if (!target) return;
+        target.classList.remove('drop-target');
+        target.style.outline = '';
+        target = null;
+      };
+      const onMove = (move: MouseEvent) => {
+        if (!ghost) {
+          if (Math.hypot(move.clientX - startX, move.clientY - startY) < DRAG_THRESHOLD) return;
+          ghost = document.createElement('div');
+          ghost.textContent = node.name;
+          ghost.style.cssText = `
+            position: fixed; pointer-events: none; z-index: 3000; padding: 2px 8px;
+            font-size: 12px; border-radius: 4px; opacity: 0.9;
+            background: var(--accent, #0366d6); color: #fff;
+          `;
+          document.body.appendChild(ghost);
+        }
+        ghost.style.left = `${move.clientX + 12}px`;
+        ghost.style.top = `${move.clientY + 8}px`;
+        const under = document.elementFromPoint(move.clientX, move.clientY);
+        const dirEl = under?.closest<HTMLElement>('[data-dirpath]')
+          ?? (under && this.el.contains(under) ? this.el.querySelector<HTMLElement>('.file-tree-root') : null);
+        if (dirEl === target) return;
+        clearTarget();
+        if (dirEl && this.canDrop(node, dirEl.dataset.dirpath!)) {
+          target = dirEl;
+          target.classList.add('drop-target');
+          target.style.outline = '2px dashed var(--accent, #0366d6)';
+        }
+      };
+      const onUp = () => {
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+        if (!ghost) return;
+        ghost.remove();
+        // The click that follows a drag must not also open or toggle.
+        this.suppressClick = true;
+        setTimeout(() => { this.suppressClick = false; }, 0);
+        const dir = target?.dataset.dirpath;
+        clearTarget();
+        if (dir) this.onMove?.(node.path, dir);
+      };
+      document.addEventListener('mousemove', onMove);
+      document.addEventListener('mouseup', onUp);
     });
-    menu.appendChild(btn);
+  }
 
-    document.body.appendChild(menu);
-    const close = (ev: MouseEvent) => {
-      if (!menu.contains(ev.target as Node)) {
-        menu.remove();
-        document.removeEventListener('click', close);
-      }
-    };
-    setTimeout(() => document.addEventListener('click', close), 0);
+  private canDrop(node: FileTreeNode, dir: string): boolean {
+    const parent = node.path.slice(0, node.path.lastIndexOf('/'));
+    return dir !== parent && dir !== node.path && !dir.startsWith(`${node.path}/`);
   }
 }

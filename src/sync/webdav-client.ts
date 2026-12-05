@@ -6,7 +6,20 @@ export interface RemoteFileInfo {
   isDir: boolean;
   mtime: number;
   size: number;
+  etag: string | null;
 }
+
+/** The server refused a conditional write: the resource changed since its
+ *  ETag was read. */
+export class PreconditionFailedError extends Error {
+  constructor(public readonly remotePath: string) {
+    super(`precondition-failed: ${remotePath}`);
+    this.name = 'PreconditionFailedError';
+  }
+}
+
+const encodePath = (path: string): string =>
+  ('/' + path).replace(/\/+/g, '/').split('/').map(encodeURIComponent).join('/');
 
 type TauriRequestInit = RequestInit & ClientOptions;
 
@@ -31,8 +44,24 @@ export class WebDAVClient {
     }
   }
 
+  get serverUrl(): string {
+    return this.baseUrl;
+  }
+
+  /** Absolute, percent-encoded URL of a remote path. */
+  urlFor(remotePath: string): string {
+    return this.baseUrl + encodePath(remotePath);
+  }
+
+  /** Markdown files and directories directly inside `remotePath`. */
   async listFiles(remotePath: string): Promise<RemoteFileInfo[]> {
-    const response = await this.request('PROPFIND', remotePath, { Depth: '1' });
+    const entries = await this.list(remotePath);
+    return entries.filter((entry) => entry.isDir || /\.(md|markdown)$/i.test(entry.name));
+  }
+
+  /** Every entry directly inside `remotePath`, or the entry itself with depth 0. */
+  async list(remotePath: string, depth: '0' | '1' = '1'): Promise<RemoteFileInfo[]> {
+    const response = await this.request('PROPFIND', remotePath, { Depth: depth });
     if (!response.ok && response.status !== 207) {
       throw new Error(`PROPFIND failed: ${response.status}`);
     }
@@ -68,7 +97,7 @@ export class WebDAVClient {
       // Skip the directory entry itself by comparing normalized paths
       const hrefClean = href.replace(/\/+$/, '') || '/';
       const reqClean = requestUrlPath.replace(/\/+$/, '') || '/';
-      if (hrefClean === reqClean) {
+      if (hrefClean === reqClean && depth === '1') {
         continue;
       }
 
@@ -105,6 +134,9 @@ export class WebDAVClient {
         ? parseInt(contentLenEl.textContent, 10)
         : 0;
 
+      const etagEl = propEl.getElementsByTagNameNS(davNs, 'getetag')[0];
+      const etag = etagEl?.textContent?.trim() || null;
+
       // Derive a relative path from the href
       // Strip the base URL pathname prefix from the href
       let relativePath = href;
@@ -117,21 +149,12 @@ export class WebDAVClient {
         // If baseUrl parsing fails, use href as-is
       }
       // Remove trailing slash for directories
-      relativePath = relativePath.replace(/\/+$/, '');
+      relativePath = relativePath.replace(/\/+$/, '') || '/';
 
       // Extract file name from path
       const name = relativePath.split('/').pop() ?? relativePath;
 
-      // Only include markdown files (or directories)
-      if (
-        !isDir &&
-        !name.endsWith('.md') &&
-        !name.endsWith('.markdown')
-      ) {
-        continue;
-      }
-
-      results.push({ path: relativePath, name, isDir, mtime, size });
+      results.push({ path: relativePath, name, isDir, mtime, size, etag });
     }
 
     return results;
@@ -143,10 +166,51 @@ export class WebDAVClient {
     return response.text();
   }
 
+  async getBytes(remotePath: string): Promise<{ data: Uint8Array; etag: string | null }> {
+    const response = await this.request('GET', remotePath);
+    if (!response.ok) throw new Error(`GET failed: ${response.status}`);
+    return {
+      data: new Uint8Array(await response.arrayBuffer()),
+      etag: response.headers.get('etag'),
+    };
+  }
+
   async putFile(remotePath: string, content: string): Promise<void> {
     const response = await this.request('PUT', remotePath, {}, content);
     if (!response.ok && response.status !== 201 && response.status !== 204) {
       throw new Error(`PUT failed: ${response.status}`);
+    }
+  }
+
+  /** @param ifMatch the ETag the write is based on; the server answers 412
+   *  instead of overwriting a newer copy.
+   *  @returns the new ETag when the server reports one. */
+  async putBytes(remotePath: string, data: Uint8Array, ifMatch?: string | null): Promise<string | null> {
+    const headers: Record<string, string> = {};
+    if (ifMatch) headers['If-Match'] = ifMatch;
+    const response = await this.request('PUT', remotePath, headers, data);
+    if (response.status === 412) throw new PreconditionFailedError(remotePath);
+    if (!response.ok && response.status !== 201 && response.status !== 204) {
+      throw new Error(`PUT failed: ${response.status}`);
+    }
+    return response.headers.get('etag');
+  }
+
+  async delete(remotePath: string): Promise<void> {
+    const response = await this.request('DELETE', remotePath);
+    if (!response.ok && response.status !== 404) {
+      throw new Error(`DELETE failed: ${response.status}`);
+    }
+  }
+
+  /** Never overwrites: an existing target makes the server answer 412. */
+  async move(from: string, to: string): Promise<void> {
+    const response = await this.request('MOVE', from, {
+      Destination: this.urlFor(to),
+      Overwrite: 'F',
+    });
+    if (!response.ok && response.status !== 201 && response.status !== 204) {
+      throw new Error(`MOVE failed: ${response.status}`);
     }
   }
 
@@ -158,22 +222,30 @@ export class WebDAVClient {
     }
   }
 
+  /** MKCOL only creates one level, so walk down creating each in turn. */
+  async mkdirs(remotePath: string): Promise<void> {
+    const segments = remotePath.split('/').filter(Boolean);
+    let current = '';
+    for (const segment of segments) {
+      current += `/${segment}`;
+      await this.mkdir(current);
+    }
+  }
+
   private async request(
     method: string,
     path: string,
     extraHeaders: Record<string, string> = {},
-    body?: string,
+    body?: string | Uint8Array,
   ): Promise<Response> {
-    // Normalize path: remove double slashes, ensure leading slash
-    const normalizedPath = ('/' + path).replace(/\/+/g, '/');
-    const url = this.baseUrl + normalizedPath;
+    const url = this.urlFor(path);
     const init: TauriRequestInit = {
       method,
       headers: {
         Authorization: this.authHeader,
         ...extraHeaders,
       },
-      body: body ?? undefined,
+      body: body instanceof Uint8Array ? new Uint8Array(body).buffer : body,
       connectTimeout: 10000,
       danger: {
         acceptInvalidCerts: true,

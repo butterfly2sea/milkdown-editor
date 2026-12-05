@@ -215,6 +215,99 @@ export interface Locale {
   // Default content
   welcomeTitle: string;
   welcomeSubtitle: string;
+
+  // Storage
+  saveFailed: string;
+  workspaceReadOnly: string;
+
+  // Credentials
+  keychainUnavailable: string;
+
+  // Workspaces
+  ok: string;
+  webdavPasswordPrompt: string;
+  webdavAuthFailed: string;
+  workspaceOffline: string;
+  workspaceReconnected: string;
+  remoteWorkspaceChooseServer: string;
+  remoteWorkspaceNewServer: string;
+  remoteWorkspaceInvalidServer: string;
+  remoteWorkspaceChooseFolder: string;
+  remoteWorkspaceOpenFailed: string;
+
+  // Menu
+  menuOpenRemoteWorkspace: string;
+  menuOpenRecent: string;
+  menuSaveWorkspaceFile: string;
+
+  // Recent & workspace files
+  recentEmpty: string;
+  recentPlaceholder: string;
+  recentUnavailable: string;
+  workspaceFileSaved: string;
+  workspaceFileFailed: string;
+  noWorkspaceOpen: string;
+
+  // File tree
+  treeRename: string;
+  treeMoveTo: string;
+  treeCopyTo: string;
+  treeDelete: string;
+  treeDeleteConfirm: string;
+  treeInvalidName: string;
+  treeTargetExists: string;
+  treeMoveIntoItself: string;
+  treeOperationFailed: string;
+  treeMoved: string;
+  treeCopied: string;
+  treeLinkConflicts: string;
+  treeOtherLocation: string;
+  treeChooseLocalFolder: string;
+  menuQuickOpen: string;
+  menuSearchWorkspace: string;
+
+  // Workspace search
+  quickOpenPlaceholder: string;
+  quickOpenEmpty: string;
+  workspaceSearchPlaceholder: string;
+  workspaceSearchEmpty: string;
+  frontmatterConfidence: string;
+  frontmatterListHint: string;
+
+  // Knowledge views
+  tabTopics: string;
+  tabFilter: string;
+  tabBacklinks: string;
+  topicsEdit: string;
+  topicsMissing: string;
+  topicsEmpty: string;
+  topicsUseAsNav: string;
+  facetType: string;
+  facetStatus: string;
+  facetVerdict: string;
+  facetMonth: string;
+  facetAll: string;
+  facetSearch: string;
+  facetCount: string;
+  backlinksNoDocument: string;
+  backlinksCount: string;
+  fileReloadedExternal: string;
+
+  // Workspace actions
+  workspaceSettingsTitle: string;
+  workspaceSettingsTopicNav: string;
+  workspaceSettingsDailyDir: string;
+  workspaceSettingsGiteaUrl: string;
+  workspaceSettingsGiteaBranch: string;
+  workspaceSettingsGiteaInvalid: string;
+  giteaNotConfigured: string;
+  giteaNotInWorkspace: string;
+  annotationHeading: string;
+  dailyNoteFailed: string;
+  menuDailyNote: string;
+  menuWorkspaceSettings: string;
+  menuGiteaHistory: string;
+  menuAnnotation: string;
 }
 
 export const en: Locale = {
@@ -232,8 +325,8 @@ export const en: Locale = {
   docOpenInAnotherWindow: 'This document is already open in another window; switched to it.',
   revealNoFile: 'Save the document first — it has no folder yet.',
   revealFailed: 'Could not open the file manager.',
-  navBack: 'Back (Alt+←)',
-  navForward: 'Forward (Alt+→)',
+  navBack: 'Back ({shortcut})',
+  navForward: 'Forward ({shortcut})',
   docLinkNotFound: 'Linked document not found: {file}',
   docAnchorNotFound: 'No heading matches "{anchor}"',
   fileName: 'File name:',
@@ -394,6 +487,81 @@ export const en: Locale = {
   minutes: 'minutes',
   welcomeTitle: 'Welcome to Milkdown Editor',
   welcomeSubtitle: 'Start typing your markdown here...',
+  saveFailed: 'Could not save the file',
+  workspaceReadOnly: 'This workspace is open read-only (offline cache); changes cannot be saved',
+  keychainUnavailable: 'The system keychain is unavailable; the password was kept in local app storage',
+  ok: 'OK',
+  webdavPasswordPrompt: 'Password for {user} on {server}',
+  webdavAuthFailed: 'WebDAV authentication failed',
+  workspaceOffline: 'Server unreachable — opened the workspace read-only from its offline cache',
+  workspaceReconnected: 'Reconnected to the server; the workspace is editable again',
+  remoteWorkspaceChooseServer: 'Choose a WebDAV server…',
+  remoteWorkspaceNewServer: 'New server…',
+  remoteWorkspaceInvalidServer: 'Enter a server URL starting with http(s):// and a username',
+  remoteWorkspaceChooseFolder: 'Choose the workspace folder',
+  remoteWorkspaceOpenFailed: 'Could not open the remote workspace',
+  menuOpenRemoteWorkspace: 'Open Remote Workspace...',
+  menuOpenRecent: 'Open Recent...',
+  menuSaveWorkspaceFile: 'Save Workspace File...',
+  recentEmpty: 'Nothing opened recently',
+  recentPlaceholder: 'Open recent…',
+  recentUnavailable: '{name} can no longer be opened and was removed from the list',
+  workspaceFileSaved: 'Workspace file saved',
+  workspaceFileFailed: 'Could not read or write the workspace file',
+  noWorkspaceOpen: 'Open a folder or remote workspace first',
+  treeRename: 'Rename…',
+  treeMoveTo: 'Move to…',
+  treeCopyTo: 'Copy to…',
+  treeDelete: 'Delete',
+  treeDeleteConfirm: 'Delete “{name}”? This cannot be undone.',
+  treeInvalidName: 'Enter a name without \\ / : * ? " < > |',
+  treeTargetExists: 'Something with that name already exists there',
+  treeMoveIntoItself: 'A folder cannot be moved into itself',
+  treeOperationFailed: 'The file operation failed',
+  treeMoved: 'Moved; links updated in {n} document(s)',
+  treeCopied: 'Copied',
+  treeLinkConflicts: 'Changed elsewhere meanwhile, links not updated: {files}',
+  treeOtherLocation: 'Another workspace or folder…',
+  treeChooseLocalFolder: 'Local folder…',
+  menuQuickOpen: 'Quick Open...',
+  menuSearchWorkspace: 'Search in Workspace...',
+  quickOpenPlaceholder: 'Go to file, title or heading…',
+  quickOpenEmpty: 'No matching document',
+  workspaceSearchPlaceholder: 'Search all documents (at least 2 characters)…',
+  workspaceSearchEmpty: 'No results',
+  frontmatterConfidence: 'confidence',
+  frontmatterListHint: 'Lists are edited in raw YAML',
+  tabTopics: 'Topics',
+  tabFilter: 'Filter',
+  tabBacklinks: 'Backlinks',
+  topicsEdit: 'Edit',
+  topicsMissing: '{file} not found. Create it, or right-click a Markdown file and choose “Use as topic navigation”.',
+  topicsEmpty: 'The navigation document has no links under its headings yet.',
+  topicsUseAsNav: 'Use as topic navigation',
+  facetType: 'Type',
+  facetStatus: 'Status',
+  facetVerdict: 'Verdict',
+  facetMonth: 'Month',
+  facetAll: 'all',
+  facetSearch: 'Filter by title…',
+  facetCount: '{n} document(s)',
+  backlinksNoDocument: 'Open a document of this workspace to see what links to it.',
+  backlinksCount: '{n} document link(s) here',
+  fileReloadedExternal: 'Reloaded: the file was changed outside the editor',
+  workspaceSettingsTitle: 'Workspace settings — {name}',
+  workspaceSettingsTopicNav: 'Topic navigation document (relative to the root)',
+  workspaceSettingsDailyDir: 'Daily notes folder (relative to the root)',
+  workspaceSettingsGiteaUrl: 'Gitea repository URL (optional)',
+  workspaceSettingsGiteaBranch: 'Gitea branch',
+  workspaceSettingsGiteaInvalid: 'The Gitea URL must start with http(s)://',
+  giteaNotConfigured: 'Set the Gitea repository URL in File → Workspace Settings first',
+  giteaNotInWorkspace: 'This document is not part of the open workspace',
+  annotationHeading: 'My Notes',
+  dailyNoteFailed: 'Could not create today\'s note',
+  menuDailyNote: 'Today\'s Note',
+  menuWorkspaceSettings: 'Workspace Settings...',
+  menuGiteaHistory: 'View History in Gitea',
+  menuAnnotation: 'Go to My Notes',
 };
 
 export const zh: Locale = {
@@ -411,8 +579,8 @@ export const zh: Locale = {
   docOpenInAnotherWindow: '该文档已在另一个窗口中打开，已切换过去。',
   revealNoFile: '请先保存文档——它还没有所在文件夹。',
   revealFailed: '无法打开文件管理器。',
-  navBack: '后退（Alt+←）',
-  navForward: '前进（Alt+→）',
+  navBack: '后退（{shortcut}）',
+  navForward: '前进（{shortcut}）',
   docLinkNotFound: '找不到链接的文档：{file}',
   docAnchorNotFound: '找不到标题「{anchor}」',
   fileName: '文件名：',
@@ -573,6 +741,81 @@ export const zh: Locale = {
   minutes: '分钟',
   welcomeTitle: '欢迎使用 Milkdown 编辑器',
   welcomeSubtitle: '在这里开始书写你的 Markdown...',
+  saveFailed: '保存文件失败',
+  workspaceReadOnly: '工作区以只读方式打开（离线缓存），无法保存修改',
+  keychainUnavailable: '系统钥匙串不可用，密码暂存在应用本地存储中',
+  ok: '确定',
+  webdavPasswordPrompt: '{server} 上 {user} 的密码',
+  webdavAuthFailed: 'WebDAV 认证失败',
+  workspaceOffline: '无法连接服务器，已用离线缓存以只读方式打开工作区',
+  workspaceReconnected: '已重新连上服务器，工作区恢复可编辑',
+  remoteWorkspaceChooseServer: '选择 WebDAV 服务器…',
+  remoteWorkspaceNewServer: '新建服务器…',
+  remoteWorkspaceInvalidServer: '请填写以 http(s):// 开头的服务器地址和用户名',
+  remoteWorkspaceChooseFolder: '选择工作区目录',
+  remoteWorkspaceOpenFailed: '无法打开远程工作区',
+  menuOpenRemoteWorkspace: '打开远程工作区…',
+  menuOpenRecent: '最近打开…',
+  menuSaveWorkspaceFile: '保存工作区文件…',
+  recentEmpty: '暂无最近打开的项目',
+  recentPlaceholder: '最近打开…',
+  recentUnavailable: '{name} 已无法打开，已从列表移除',
+  workspaceFileSaved: '工作区文件已保存',
+  workspaceFileFailed: '无法读取或写入工作区文件',
+  noWorkspaceOpen: '请先打开文件夹或远程工作区',
+  treeRename: '重命名…',
+  treeMoveTo: '移动到…',
+  treeCopyTo: '复制到…',
+  treeDelete: '删除',
+  treeDeleteConfirm: '确定删除“{name}”？此操作无法撤销。',
+  treeInvalidName: '名称不能为空，也不能包含 \\ / : * ? " < > |',
+  treeTargetExists: '目标位置已有同名项目',
+  treeMoveIntoItself: '不能把文件夹移动到它自身之内',
+  treeOperationFailed: '文件操作失败',
+  treeMoved: '已移动，更新了 {n} 个文档中的链接',
+  treeCopied: '已复制',
+  treeLinkConflicts: '以下文档期间被其他程序修改，未更新链接：{files}',
+  treeOtherLocation: '其他工作区或文件夹…',
+  treeChooseLocalFolder: '本地文件夹…',
+  menuQuickOpen: '快速打开…',
+  menuSearchWorkspace: '在工作区中搜索…',
+  quickOpenPlaceholder: '跳转到文件、标题或小节…',
+  quickOpenEmpty: '没有匹配的文档',
+  workspaceSearchPlaceholder: '搜索全部文档（至少 2 个字符）…',
+  workspaceSearchEmpty: '没有结果',
+  frontmatterConfidence: '置信度',
+  frontmatterListHint: '列表请在 YAML 源码中编辑',
+  tabTopics: '主题',
+  tabFilter: '筛选',
+  tabBacklinks: '反链',
+  topicsEdit: '编辑',
+  topicsMissing: '没有找到 {file}。可以新建它，或在文件树中右键某个 Markdown 文件选择“设为主题导航”。',
+  topicsEmpty: '导航文档的标题下还没有任何链接。',
+  topicsUseAsNav: '设为主题导航',
+  facetType: '类型',
+  facetStatus: '状态',
+  facetVerdict: '结论',
+  facetMonth: '月份',
+  facetAll: '全部',
+  facetSearch: '按标题过滤…',
+  facetCount: '{n} 篇文档',
+  backlinksNoDocument: '打开本工作区中的文档后，这里显示哪些文档链接到了它。',
+  backlinksCount: '有 {n} 处链接指向此文档',
+  fileReloadedExternal: '文件在外部被修改，已重新载入',
+  workspaceSettingsTitle: '工作区设置 — {name}',
+  workspaceSettingsTopicNav: '主题导航文档（相对根目录）',
+  workspaceSettingsDailyDir: '今日笔记目录（相对根目录）',
+  workspaceSettingsGiteaUrl: 'Gitea 仓库地址（可选）',
+  workspaceSettingsGiteaBranch: 'Gitea 分支',
+  workspaceSettingsGiteaInvalid: 'Gitea 地址需以 http(s):// 开头',
+  giteaNotConfigured: '请先在“文件 → 工作区设置…”中填写 Gitea 仓库地址',
+  giteaNotInWorkspace: '当前文档不在已打开的工作区中',
+  annotationHeading: '我的批注',
+  dailyNoteFailed: '无法创建今日笔记',
+  menuDailyNote: '今日笔记',
+  menuWorkspaceSettings: '工作区设置…',
+  menuGiteaHistory: '在 Gitea 查看历史',
+  menuAnnotation: '跳到我的批注',
 };
 
 export const locales: Record<string, Locale> = { en, zh };
