@@ -1,3 +1,4 @@
+import { withShortcut } from '../utils/shortcut-label';
 import { i18n } from '../i18n';
 
 const ARROW_LEFT =
@@ -53,8 +54,8 @@ export class TitleBar {
       if (this.nameEl.textContent === 'Untitled' || this.nameEl.textContent === '未命名') {
         this.nameEl.textContent = i18n.t.untitled;
       }
-      this.backBtn.title = i18n.t.navBack;
-      this.forwardBtn.title = i18n.t.navForward;
+      this.backBtn.title = withShortcut(i18n.t.navBack, 'Alt+←');
+      this.forwardBtn.title = withShortcut(i18n.t.navForward, 'Alt+→');
     });
   }
 
@@ -62,7 +63,7 @@ export class TitleBar {
     const button = document.createElement('button');
     button.className = 'titlebar-nav-btn';
     button.innerHTML = icon;
-    button.title = direction === 'back' ? i18n.t.navBack : i18n.t.navForward;
+    button.title = direction === 'back' ? withShortcut(i18n.t.navBack, 'Alt+←') : withShortcut(i18n.t.navForward, 'Alt+→');
     button.addEventListener('click', () => this.onNavigate?.(direction));
     return button;
   }
