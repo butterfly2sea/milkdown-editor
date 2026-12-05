@@ -59,12 +59,13 @@ export function bytesToDataUrl(bytes: Uint8Array, mime: string): Promise<string>
 }
 
 export async function saveToAssets(mdPath: string, bytes: Uint8Array, ext: string): Promise<string> {
-  const { mkdir, writeFile, exists } = await import('@tauri-apps/plugin-fs');
+  const { storageFor } = await import('../storage/registry');
+  const storage = storageFor(mdPath);
   const dirName = assetsDirName(mdPath);
   const dir = `${dirOf(mdPath)}/${dirName}`;
-  if (!(await exists(dir))) await mkdir(dir, { recursive: true });
+  if (!(await storage.stat(dir))) await storage.mkdir(dir);
   const unique = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   const fileName = `img-${unique}.${ext}`;
-  await writeFile(`${dir}/${fileName}`, bytes);
+  await storage.write(`${dir}/${fileName}`, bytes);
   return `${dirName}/${fileName}`;
 }

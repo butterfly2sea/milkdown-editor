@@ -98,6 +98,7 @@ class I18n {
           menuFindReplace: this._locale.menuFindReplace,
           menuSyncFile: this._locale.menuSyncFile,
           menuMarkSync: this._locale.menuMarkSync,
+          menuOpenRemoteWorkspace: this._locale.menuOpenRemoteWorkspace,
         },
       }).then(() => {
         console.log('[i18n] native menu updated successfully');

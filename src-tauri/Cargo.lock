@@ -2370,6 +2370,7 @@ version = "0.21.0"
 dependencies = [
  "keyring",
  "open",
+ "percent-encoding",
  "serde",
  "serde_json",
  "tauri",

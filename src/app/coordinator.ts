@@ -15,8 +15,9 @@ import { TitleBar } from '../titlebar/titlebar';
 import { StatusBar } from '../statusbar/statusbar';
 import { FileManager } from '../file/fs';
 import { WorkspaceController } from '../workspace/controller';
-import type { Workspace } from '../workspace/workspace';
-import { storageFor } from '../storage/registry';
+import { chooseRemoteWorkspace, prepareRemote, reconnect } from '../workspace/remote';
+import type { Workspace, WorkspaceDescriptor } from '../workspace/workspace';
+import { hasStorageFor, storageFor } from '../storage/registry';
 import { FileTree } from '../sidebar/file-tree';
 import { exportHTML } from '../file/export-html';
 
@@ -447,6 +448,13 @@ export class AppCoordinator {
     }));
   };
 
+  /** A document from a workspace opened off its offline cache can be read but
+   *  not edited; everything else is editable. */
+  const syncReadOnly = () => {
+    const path = getCurrentFilePath();
+    editor.crepe.setReadonly(!!path && hasStorageFor(path) && storageFor(path).readOnly);
+  };
+
   /** Replace the document on screen with `content`, as the saved state. */
   const loadIntoEditor = (content: string, options?: { keepScroll?: boolean }) => {
     const scrollTop = scrollerEl().scrollTop;
@@ -541,6 +549,7 @@ export class AppCoordinator {
     // keep showing (and, on save, write back) the previous file.
     if (sourceEditor.isVisible) sourceEditor.value = content;
     updateImageStorageState(detectImageStorageState(editor.crepe) ?? 'local');
+    syncReadOnly();
     if (options?.record !== false) docHistory.push(from);
     restoreView(options?.anchor, options?.scrollTop);
     statusBar.updateWordCount(content);
@@ -683,6 +692,7 @@ export class AppCoordinator {
     const previousPath = getCurrentFilePath();
     if (previousPath) void releaseDocument(previousPath);
     fileManager.newFile();
+    syncReadOnly();
     const newContent = '# Untitled\n\n';
     editorReady = false;  // Suppress onChange during load
     editor.setMarkdown(newContent);
@@ -718,6 +728,31 @@ export class AppCoordinator {
       console.error('[file] open folder failed:', err);
       toast(i18n.t.folderOpenFailed, 'error');
     }
+  };
+
+  workspaces.prepare = prepareRemote;
+  workspaces.beforeRefresh = async (workspace) => {
+    await reconnect(workspace);
+    syncReadOnly();
+  };
+
+  const openWorkspace = async (descriptor: WorkspaceDescriptor) => {
+    try {
+      await workspaces.open(descriptor);
+      syncReadOnly();
+    } catch (err) {
+      console.error('[workspace] open failed:', err);
+      toast(descriptor.backend === 'local' ? i18n.t.folderOpenFailed : i18n.t.remoteWorkspaceOpenFailed, 'error');
+    }
+  };
+
+  const openRemoteWorkspace = async () => {
+    const descriptor = await chooseRemoteWorkspace().catch((err) => {
+      console.error('[workspace] remote selection failed:', err);
+      toast(i18n.t.remoteWorkspaceOpenFailed, 'error');
+      return null;
+    });
+    if (descriptor) await openWorkspace(descriptor);
   };
 
   const openFolder = async () => {
@@ -1092,6 +1127,7 @@ export class AppCoordinator {
         [MenuEvents.NEW]: () => newFile(),
         [MenuEvents.OPEN]: () => openFile(),
         [MenuEvents.OPEN_FOLDER]: () => openFolder(),
+        [MenuEvents.OPEN_REMOTE_WORKSPACE]: () => { void openRemoteWorkspace(); },
         [MenuEvents.SAVE]: () => saveFile(),
         [MenuEvents.SAVE_AS]: () => saveAs(),
         [MenuEvents.EXPORT_HTML]: () => {

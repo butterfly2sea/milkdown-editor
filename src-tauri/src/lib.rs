@@ -1,6 +1,7 @@
 mod doc_registry;
 mod reveal;
 mod secrets;
+mod webdav_proxy;
 
 use doc_registry::DocRegistry;
 use tauri::{Emitter, Manager};
@@ -32,6 +33,7 @@ const MENU_LANG_EN: &str = "menu-lang-en";
 const MENU_LANG_ZH: &str = "menu-lang-zh";
 const MENU_SETTINGS: &str = "menu-settings";
 const MENU_ABOUT: &str = "menu-about";
+const MENU_OPEN_REMOTE_WORKSPACE: &str = "menu-open-remote-workspace";
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -62,6 +64,7 @@ struct MenuLabels {
     menu_image_url: String,
     menu_sync_file: String,
     menu_mark_sync: String,
+    menu_open_remote_workspace: String,
 }
 
 fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
@@ -81,6 +84,7 @@ fn build_menu_with_labels(
         .item(&MenuItemBuilder::with_id("new", &labels.menu_new).accelerator("CmdOrCtrl+N").build(app)?)
         .item(&MenuItemBuilder::with_id("open", &labels.menu_open).accelerator("CmdOrCtrl+O").build(app)?)
         .item(&MenuItemBuilder::with_id("open-folder", &labels.menu_open_folder).build(app)?)
+        .item(&MenuItemBuilder::with_id("open-remote-workspace", &labels.menu_open_remote_workspace).build(app)?)
         .item(&MenuItemBuilder::with_id("reveal-file", &labels.menu_reveal_file).build(app)?)
         .separator()
         .item(&MenuItemBuilder::with_id("save", &labels.menu_save).accelerator("CmdOrCtrl+S").build(app)?)
@@ -208,6 +212,7 @@ fn default_labels() -> MenuLabels {
         menu_image_url: "Online URLs".into(),
         menu_sync_file: "Sync Current File".into(),
         menu_mark_sync: "Mark for Sync".into(),
+        menu_open_remote_workspace: "Open Remote Workspace...".into(),
     }
 }
 
@@ -307,6 +312,7 @@ fn menu_event_name(id: &str) -> Option<&'static str> {
         "lang-zh" => Some(MENU_LANG_ZH),
         "settings" => Some(MENU_SETTINGS),
         "about" => Some(MENU_ABOUT),
+        "open-remote-workspace" => Some(MENU_OPEN_REMOTE_WORKSPACE),
         _ => None,
     }
 }
@@ -334,6 +340,8 @@ pub fn run() {
         // `setup` only runs on `Ready`. State managed there does not exist yet
         // when the file to open arrives, and the path would be dropped.
         .manage(PendingFile(Mutex::new(None)))
+        .manage(webdav_proxy::DavCredentials::default())
+        .register_asynchronous_uri_scheme_protocol("mdav", webdav_proxy::handle)
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_os::init())
@@ -348,7 +356,8 @@ pub fn run() {
             reveal::reveal_in_file_manager,
             secrets::secret_get,
             secrets::secret_set,
-            secrets::secret_delete
+            secrets::secret_delete,
+            webdav_proxy::webdav_register
         ])
         .setup(move |app| {
             // Clear stale WebView cache after version upgrade

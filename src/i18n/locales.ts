@@ -222,6 +222,21 @@ export interface Locale {
 
   // Credentials
   keychainUnavailable: string;
+
+  // Workspaces
+  ok: string;
+  webdavPasswordPrompt: string;
+  webdavAuthFailed: string;
+  workspaceOffline: string;
+  workspaceReconnected: string;
+  remoteWorkspaceChooseServer: string;
+  remoteWorkspaceNewServer: string;
+  remoteWorkspaceInvalidServer: string;
+  remoteWorkspaceChooseFolder: string;
+  remoteWorkspaceOpenFailed: string;
+
+  // Menu
+  menuOpenRemoteWorkspace: string;
 }
 
 export const en: Locale = {
@@ -404,6 +419,17 @@ export const en: Locale = {
   saveFailed: 'Could not save the file',
   workspaceReadOnly: 'This workspace is open read-only (offline cache); changes cannot be saved',
   keychainUnavailable: 'The system keychain is unavailable; the password was kept in local app storage',
+  ok: 'OK',
+  webdavPasswordPrompt: 'Password for {user} on {server}',
+  webdavAuthFailed: 'WebDAV authentication failed',
+  workspaceOffline: 'Server unreachable — opened the workspace read-only from its offline cache',
+  workspaceReconnected: 'Reconnected to the server; the workspace is editable again',
+  remoteWorkspaceChooseServer: 'Choose a WebDAV server…',
+  remoteWorkspaceNewServer: 'New server…',
+  remoteWorkspaceInvalidServer: 'Enter a server URL starting with http(s):// and a username',
+  remoteWorkspaceChooseFolder: 'Choose the workspace folder',
+  remoteWorkspaceOpenFailed: 'Could not open the remote workspace',
+  menuOpenRemoteWorkspace: 'Open Remote Workspace...',
 };
 
 export const zh: Locale = {
@@ -586,6 +612,17 @@ export const zh: Locale = {
   saveFailed: '保存文件失败',
   workspaceReadOnly: '工作区以只读方式打开（离线缓存），无法保存修改',
   keychainUnavailable: '系统钥匙串不可用，密码暂存在应用本地存储中',
+  ok: '确定',
+  webdavPasswordPrompt: '{server} 上 {user} 的密码',
+  webdavAuthFailed: 'WebDAV 认证失败',
+  workspaceOffline: '无法连接服务器，已用离线缓存以只读方式打开工作区',
+  workspaceReconnected: '已重新连上服务器，工作区恢复可编辑',
+  remoteWorkspaceChooseServer: '选择 WebDAV 服务器…',
+  remoteWorkspaceNewServer: '新建服务器…',
+  remoteWorkspaceInvalidServer: '请填写以 http(s):// 开头的服务器地址和用户名',
+  remoteWorkspaceChooseFolder: '选择工作区目录',
+  remoteWorkspaceOpenFailed: '无法打开远程工作区',
+  menuOpenRemoteWorkspace: '打开远程工作区…',
 };
 
 export const locales: Record<string, Locale> = { en, zh };

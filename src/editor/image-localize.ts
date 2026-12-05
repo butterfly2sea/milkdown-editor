@@ -5,6 +5,7 @@ import { TextSelection, Plugin, PluginKey } from '@milkdown/kit/prose/state';
 import type { EditorView } from '@milkdown/kit/prose/view';
 import type { Crepe } from '@milkdown/crepe';
 import type { ImageStorageMode } from './image-storage';
+import { hasStorageFor, storageFor } from '../storage/registry';
 import {
   baseName,
   bytesToDataUrl,
@@ -60,7 +61,8 @@ export function buildImageBlockConfig(
     if (/^(https?:|data:|blob:|asset:)/i.test(url)) return url;
     if (!isTauri()) return url;
     const abs = resolveLocalPath(url, getPath());
-    return abs ? convertFileSrc(abs) : url;
+    if (!abs) return url;
+    return hasStorageFor(abs) ? storageFor(abs).displayUrl(abs) : convertFileSrc(abs);
   };
 
   return { onUpload, blockOnUpload: onUpload, inlineOnUpload: onUpload, proxyDomURL };

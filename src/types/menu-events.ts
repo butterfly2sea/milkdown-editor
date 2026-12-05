@@ -22,6 +22,7 @@ export const MenuEvents = {
   LANG_ZH: 'menu-lang-zh',
   SETTINGS: 'menu-settings',
   ABOUT: 'menu-about',
+  OPEN_REMOTE_WORKSPACE: 'menu-open-remote-workspace',
 } as const;
 
 export type MenuEvent = typeof MenuEvents[keyof typeof MenuEvents];
