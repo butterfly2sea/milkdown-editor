@@ -237,6 +237,16 @@ export interface Locale {
 
   // Menu
   menuOpenRemoteWorkspace: string;
+  menuOpenRecent: string;
+  menuSaveWorkspaceFile: string;
+
+  // Recent & workspace files
+  recentEmpty: string;
+  recentPlaceholder: string;
+  recentUnavailable: string;
+  workspaceFileSaved: string;
+  workspaceFileFailed: string;
+  noWorkspaceOpen: string;
 }
 
 export const en: Locale = {
@@ -430,6 +440,14 @@ export const en: Locale = {
   remoteWorkspaceChooseFolder: 'Choose the workspace folder',
   remoteWorkspaceOpenFailed: 'Could not open the remote workspace',
   menuOpenRemoteWorkspace: 'Open Remote Workspace...',
+  menuOpenRecent: 'Open Recent...',
+  menuSaveWorkspaceFile: 'Save Workspace File...',
+  recentEmpty: 'Nothing opened recently',
+  recentPlaceholder: 'Open recent…',
+  recentUnavailable: '{name} can no longer be opened and was removed from the list',
+  workspaceFileSaved: 'Workspace file saved',
+  workspaceFileFailed: 'Could not read or write the workspace file',
+  noWorkspaceOpen: 'Open a folder or remote workspace first',
 };
 
 export const zh: Locale = {
@@ -623,6 +641,14 @@ export const zh: Locale = {
   remoteWorkspaceChooseFolder: '选择工作区目录',
   remoteWorkspaceOpenFailed: '无法打开远程工作区',
   menuOpenRemoteWorkspace: '打开远程工作区…',
+  menuOpenRecent: '最近打开…',
+  menuSaveWorkspaceFile: '保存工作区文件…',
+  recentEmpty: '暂无最近打开的项目',
+  recentPlaceholder: '最近打开…',
+  recentUnavailable: '{name} 已无法打开，已从列表移除',
+  workspaceFileSaved: '工作区文件已保存',
+  workspaceFileFailed: '无法读取或写入工作区文件',
+  noWorkspaceOpen: '请先打开文件夹或远程工作区',
 };
 
 export const locales: Record<string, Locale> = { en, zh };

@@ -16,6 +16,10 @@ import { StatusBar } from '../statusbar/statusbar';
 import { FileManager } from '../file/fs';
 import { WorkspaceController } from '../workspace/controller';
 import { chooseRemoteWorkspace, prepareRemote, reconnect } from '../workspace/remote';
+import { addRecentFile, addRecentWorkspace, listRecent, removeRecent, type RecentItem } from '../workspace/recent';
+import { readWorkspaceFile, saveWorkspaceFile, WORKSPACE_EXT } from '../workspace/workspace-file';
+import { showPicker } from '../ui/picker';
+import { baseName, isRemotePath, rootPrefix } from '../storage/paths';
 import type { Workspace, WorkspaceDescriptor } from '../workspace/workspace';
 import { hasStorageFor, storageFor } from '../storage/registry';
 import { FileTree } from '../sidebar/file-tree';
@@ -494,6 +498,10 @@ export class AppCoordinator {
 
     const target = path ?? await fileManager.pickOpenPath();
     if (!target) return 'cancelled';
+    if (WORKSPACE_EXT.test(target)) {
+      await openWorkspaceFile(target);
+      return 'cancelled';
+    }
 
     // Captured before the prompts below, because it is the place being left.
     const from = captureLocation();
@@ -550,6 +558,7 @@ export class AppCoordinator {
     if (sourceEditor.isVisible) sourceEditor.value = content;
     updateImageStorageState(detectImageStorageState(editor.crepe) ?? 'local');
     syncReadOnly();
+    addRecentFile(target, isRemotePath(target) ? workspaces.current?.descriptor : undefined);
     if (options?.record !== false) docHistory.push(from);
     restoreView(options?.anchor, options?.scrollTop);
     statusBar.updateWordCount(content);
@@ -709,6 +718,7 @@ export class AppCoordinator {
   };
 
   workspaces.onOpened = (workspace) => {
+    addRecentWorkspace(workspace.descriptor, workspace.name);
     sidebarEl.classList.add('open');
     sidebarTabs.setTabVisible('files', true);
     renderWorkspaceTree(workspace);
@@ -744,6 +754,85 @@ export class AppCoordinator {
       console.error('[workspace] open failed:', err);
       toast(descriptor.backend === 'local' ? i18n.t.folderOpenFailed : i18n.t.remoteWorkspaceOpenFailed, 'error');
     }
+  };
+
+  const openWorkspaceFile = async (path: string) => {
+    let descriptor: WorkspaceDescriptor;
+    try {
+      descriptor = await readWorkspaceFile(path);
+    } catch (err) {
+      console.error('[workspace] workspace file unreadable:', err);
+      toast(i18n.t.workspaceFileFailed, 'error');
+      return;
+    }
+    await openWorkspace(descriptor);
+  };
+
+  const saveCurrentWorkspaceFile = async () => {
+    const workspace = workspaces.current;
+    if (!workspace) {
+      toast(i18n.t.noWorkspaceOpen, 'warn');
+      return;
+    }
+    try {
+      if (await saveWorkspaceFile(workspace)) toast(i18n.t.workspaceFileSaved, 'info');
+    } catch (err) {
+      console.error('[workspace] save workspace file failed:', err);
+      toast(i18n.t.workspaceFileFailed, 'error');
+    }
+  };
+
+  const recentDetail = (item: RecentItem): string => {
+    if (item.kind === 'workspace') {
+      const d = item.descriptor;
+      return d.backend === 'webdav' ? `${d.username}@${d.server}${d.root}` : d.root;
+    }
+    if (!isRemotePath(item.path)) return item.path;
+    const ws = item.workspace;
+    return `${ws ? `${ws.username}@${ws.server}` : ''}${item.path.slice(rootPrefix(item.path).length)}`;
+  };
+
+  const openRecent = async () => {
+    const chosen = await showPicker<RecentItem>({
+      placeholder: i18n.t.recentPlaceholder,
+      emptyText: i18n.t.recentEmpty,
+      items: (query) => {
+        const q = query.trim().toLowerCase();
+        return listRecent()
+          .map((item) => ({
+            label: item.kind === 'workspace' ? item.label : baseName(item.path),
+            detail: recentDetail(item),
+            icon: item.kind === 'file' ? '📄' : item.descriptor.backend === 'webdav' ? '🌐' : '📁',
+            value: item,
+          }))
+          .filter((row) => !q || `${row.label} ${row.detail}`.toLowerCase().includes(q));
+      },
+    });
+    if (!chosen) return;
+    const label = chosen.kind === 'workspace' ? chosen.label : baseName(chosen.path);
+    const drop = () => {
+      removeRecent(chosen);
+      toast(i18n.t.recentUnavailable.replace('{name}', label), 'warn');
+    };
+    if (chosen.kind === 'workspace') {
+      try {
+        await workspaces.open(chosen.descriptor);
+        syncReadOnly();
+      } catch (err) {
+        console.error('[recent] workspace open failed:', err);
+        drop();
+      }
+      return;
+    }
+    if (!hasStorageFor(chosen.path)) {
+      if (!chosen.workspace) {
+        drop();
+        return;
+      }
+      await openWorkspace(chosen.workspace);
+      if (!hasStorageFor(chosen.path)) return;
+    }
+    if ((await openFile(chosen.path)) === 'failed') removeRecent(chosen);
   };
 
   const openRemoteWorkspace = async () => {
@@ -1119,6 +1208,7 @@ export class AppCoordinator {
       lastOsOpenPath = path;
       lastOsOpenAt = now;
       if (isDir) openFolderByPath(path);
+      else if (WORKSPACE_EXT.test(path)) void openWorkspaceFile(path);
       else openFile(path);
     };
 
@@ -1128,6 +1218,8 @@ export class AppCoordinator {
         [MenuEvents.OPEN]: () => openFile(),
         [MenuEvents.OPEN_FOLDER]: () => openFolder(),
         [MenuEvents.OPEN_REMOTE_WORKSPACE]: () => { void openRemoteWorkspace(); },
+        [MenuEvents.SAVE_WORKSPACE_FILE]: () => { void saveCurrentWorkspaceFile(); },
+        [MenuEvents.OPEN_RECENT]: () => { void openRecent(); },
         [MenuEvents.SAVE]: () => saveFile(),
         [MenuEvents.SAVE_AS]: () => saveAs(),
         [MenuEvents.EXPORT_HTML]: () => {
@@ -1320,7 +1412,7 @@ export class AppCoordinator {
             toast(i18n.t.dropFileCheckFailed, 'warn');
           }
           const mdFile = paths.find(
-            (p: string) => p.endsWith('.md') || p.endsWith('.markdown')
+            (p: string) => /\.(md|markdown|mdws)$/i.test(p)
           );
           if (mdFile) {
             openFile(mdFile);

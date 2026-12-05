@@ -33,6 +33,8 @@ const MENU_LANG_EN: &str = "menu-lang-en";
 const MENU_LANG_ZH: &str = "menu-lang-zh";
 const MENU_SETTINGS: &str = "menu-settings";
 const MENU_ABOUT: &str = "menu-about";
+const MENU_SAVE_WORKSPACE_FILE: &str = "menu-save-workspace-file";
+const MENU_OPEN_RECENT: &str = "menu-open-recent";
 const MENU_OPEN_REMOTE_WORKSPACE: &str = "menu-open-remote-workspace";
 
 #[derive(serde::Deserialize)]
@@ -64,6 +66,8 @@ struct MenuLabels {
     menu_image_url: String,
     menu_sync_file: String,
     menu_mark_sync: String,
+    menu_open_recent: String,
+    menu_save_workspace_file: String,
     menu_open_remote_workspace: String,
 }
 
@@ -83,8 +87,10 @@ fn build_menu_with_labels(
     let file_menu = SubmenuBuilder::new(app, &labels.menu_file)
         .item(&MenuItemBuilder::with_id("new", &labels.menu_new).accelerator("CmdOrCtrl+N").build(app)?)
         .item(&MenuItemBuilder::with_id("open", &labels.menu_open).accelerator("CmdOrCtrl+O").build(app)?)
+        .item(&MenuItemBuilder::with_id("open-recent", &labels.menu_open_recent).build(app)?)
         .item(&MenuItemBuilder::with_id("open-folder", &labels.menu_open_folder).build(app)?)
         .item(&MenuItemBuilder::with_id("open-remote-workspace", &labels.menu_open_remote_workspace).build(app)?)
+        .item(&MenuItemBuilder::with_id("save-workspace-file", &labels.menu_save_workspace_file).build(app)?)
         .item(&MenuItemBuilder::with_id("reveal-file", &labels.menu_reveal_file).build(app)?)
         .separator()
         .item(&MenuItemBuilder::with_id("save", &labels.menu_save).accelerator("CmdOrCtrl+S").build(app)?)
@@ -212,6 +218,8 @@ fn default_labels() -> MenuLabels {
         menu_image_url: "Online URLs".into(),
         menu_sync_file: "Sync Current File".into(),
         menu_mark_sync: "Mark for Sync".into(),
+        menu_save_workspace_file: "Save Workspace File...".into(),
+        menu_open_recent: "Open Recent...".into(),
         menu_open_remote_workspace: "Open Remote Workspace...".into(),
     }
 }
@@ -271,6 +279,11 @@ fn is_markdown_file(path: &str) -> bool {
     lower.ends_with(".md") || lower.ends_with(".markdown")
 }
 
+/// A `.mdws` workspace file: opening it opens the workspace it describes.
+fn is_workspace_file(path: &str) -> bool {
+    path.to_ascii_lowercase().ends_with(".mdws")
+}
+
 fn is_safe_path(path: &str) -> bool {
     let p = std::path::Path::new(path);
     p.is_absolute()
@@ -284,7 +297,7 @@ fn is_openable_path(path: &str) -> bool {
         return false;
     }
     let p = std::path::Path::new(path);
-    is_markdown_file(path) || p.is_dir()
+    is_markdown_file(path) || is_workspace_file(path) || p.is_dir()
 }
 
 fn menu_event_name(id: &str) -> Option<&'static str> {
@@ -312,6 +325,8 @@ fn menu_event_name(id: &str) -> Option<&'static str> {
         "lang-zh" => Some(MENU_LANG_ZH),
         "settings" => Some(MENU_SETTINGS),
         "about" => Some(MENU_ABOUT),
+        "save-workspace-file" => Some(MENU_SAVE_WORKSPACE_FILE),
+        "open-recent" => Some(MENU_OPEN_RECENT),
         "open-remote-workspace" => Some(MENU_OPEN_REMOTE_WORKSPACE),
         _ => None,
     }
@@ -412,6 +427,18 @@ pub fn run() {
                     let path = url.to_file_path()
                         .map(|p: std::path::PathBuf| p.to_string_lossy().to_string())
                         .unwrap_or_else(|_| url.to_string());
+                    if is_workspace_file(&path) {
+                        let pending = _app.try_state::<PendingFile>();
+                        if let Some(window) = _app.get_webview_window("main") {
+                            let _ = window.emit("open-file", path.clone());
+                            let _ = window.set_focus();
+                        } else if let Some(state) = &pending {
+                            if let Ok(mut slot) = state.0.lock() {
+                                *slot = Some(path.clone());
+                            }
+                        }
+                        break;
+                    }
                     if is_markdown_file(&path) {
                         // Record the path first. On a cold start neither the
                         // window nor the registry exists yet, and every shortcut

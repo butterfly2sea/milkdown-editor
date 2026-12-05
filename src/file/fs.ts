@@ -86,7 +86,7 @@ export class FileManager {
         multiple: false,
         directory: false,
         filters: [
-          { name: 'Markdown', extensions: ['md', 'markdown'] },
+          { name: 'Markdown', extensions: ['md', 'markdown', 'mdws'] },
         ],
       });
       return (selected as string | null) || null;
