@@ -15,6 +15,7 @@ import { TitleBar } from '../titlebar/titlebar';
 import { StatusBar } from '../statusbar/statusbar';
 import { FileManager } from '../file/fs';
 import { WorkspaceController } from '../workspace/controller';
+import { installTreeActions } from '../workspace/tree-actions';
 import { chooseRemoteWorkspace, prepareRemote, reconnect } from '../workspace/remote';
 import { addRecentFile, addRecentWorkspace, listRecent, removeRecent, type RecentItem } from '../workspace/recent';
 import { readWorkspaceFile, saveWorkspaceFile, WORKSPACE_EXT } from '../workspace/workspace-file';
@@ -713,6 +714,7 @@ export class AppCoordinator {
   };
 
   const renderWorkspaceTree = (workspace: Workspace) => {
+    fileTree.readOnly = workspace.offline;
     fileTree.render(workspace.tree());
     fileTree.setActiveFile(getCurrentFilePath());
   };
@@ -854,9 +856,6 @@ export class AppCoordinator {
     openFile(path);
   };
 
-  fileTree.onRefresh = () => {
-    void workspaces.refresh();
-  };
 
   // -- WebDAV Sync --
   const syncManager = new SyncManager(appStore);
@@ -874,7 +873,7 @@ export class AppCoordinator {
   statusBar.onSyncClick = () => syncManager.sync();
 
   // File tree sync callbacks
-  fileTree.onSyncFile = async (path) => {
+  const markFileForSync = async (path: string) => {
     if (!syncManager.isConfigured) return;
     const config = (await import('../sync/sync-config')).getSyncConfig();
     if (!config) return;
@@ -886,9 +885,40 @@ export class AppCoordinator {
     const remotePath = remoteFolder.replace(/\/+$/, '') + '/' + fileName;
     await syncManager.markForSync(path, remotePath);
   };
-  fileTree.onUnsyncFile = (path) => {
-    syncManager.unmarkSync(path);
+
+  const closeCurrentDocument = () => {
+    const previous = getCurrentFilePath();
+    if (previous) void releaseDocument(previous);
+    fileManager.newFile();
+    loadIntoEditor('');
+    syncReadOnly();
   };
+
+  installTreeActions({
+    workspaces,
+    fileTree,
+    getCurrentPath: getCurrentFilePath,
+    openFile: (path) => openFile(path),
+    saveIfDirty: async () => {
+      if (isUnsaved() && getCurrentFilePath()) await saveFile();
+      return !isUnsaved();
+    },
+    relocateCurrent: async (path) => {
+      const previous = getCurrentFilePath();
+      if (!previous || previous === path) return;
+      await claimDocument(path);
+      void releaseDocument(previous);
+      fileManager.relocate(path);
+      await fileManager.dismissExternalChange();
+    },
+    reloadCurrent: async () => {
+      const content = await fileManager.reloadFile();
+      if (content !== null) loadIntoEditor(content, { keepScroll: true });
+    },
+    closeCurrent: closeCurrentDocument,
+    syncFile: (path) => { void markFileForSync(path); },
+    unsyncFile: (path) => syncManager.unmarkSync(path),
+  });
 
   // Re-init sync when config changes in settings
   setOnSyncConfigChange(() => {
@@ -1257,7 +1287,7 @@ export class AppCoordinator {
             if (isSynced) {
               syncManager.unmarkSync(filePath);
             } else {
-              fileTree.onSyncFile?.(filePath);
+              void markFileForSync(filePath);
             }
           }
         },

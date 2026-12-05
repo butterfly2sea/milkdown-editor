@@ -49,3 +49,8 @@ test('移动目录时改写目录内外的链接，并保留编码风格', () =>
   assert.equal(rewriteLinks('[a](/kb/wiki/b.md)', '/kb/notes/n.md', '/kb/notes/n.md', map), '[a](/kb/知识/b.md)');
   assert.equal(rewriteLinks('[a](./x.md)', '/kb/wiki/n.md', '/kb/知识/n.md', map), null);
 });
+
+test('改名复制后把图片链接指向新的 assets 目录', () => {
+  const out = rewriteLinks('![](x.assets/a.png) ![](./x.assets/b.png) [o](other.md)', '/d/x-2.md', '/d/x-2.md', moveMap('/d/x.assets', '/d/x-2.assets'));
+  assert.equal(out, '![](x-2.assets/a.png) ![](./x-2.assets/b.png) [o](other.md)');
+});

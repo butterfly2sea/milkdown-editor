@@ -247,6 +247,22 @@ export interface Locale {
   workspaceFileSaved: string;
   workspaceFileFailed: string;
   noWorkspaceOpen: string;
+
+  // File tree
+  treeRename: string;
+  treeMoveTo: string;
+  treeCopyTo: string;
+  treeDelete: string;
+  treeDeleteConfirm: string;
+  treeInvalidName: string;
+  treeTargetExists: string;
+  treeMoveIntoItself: string;
+  treeOperationFailed: string;
+  treeMoved: string;
+  treeCopied: string;
+  treeLinkConflicts: string;
+  treeOtherLocation: string;
+  treeChooseLocalFolder: string;
 }
 
 export const en: Locale = {
@@ -448,6 +464,20 @@ export const en: Locale = {
   workspaceFileSaved: 'Workspace file saved',
   workspaceFileFailed: 'Could not read or write the workspace file',
   noWorkspaceOpen: 'Open a folder or remote workspace first',
+  treeRename: 'Rename…',
+  treeMoveTo: 'Move to…',
+  treeCopyTo: 'Copy to…',
+  treeDelete: 'Delete',
+  treeDeleteConfirm: 'Delete “{name}”? This cannot be undone.',
+  treeInvalidName: 'Enter a name without \\ / : * ? " < > |',
+  treeTargetExists: 'Something with that name already exists there',
+  treeMoveIntoItself: 'A folder cannot be moved into itself',
+  treeOperationFailed: 'The file operation failed',
+  treeMoved: 'Moved; links updated in {n} document(s)',
+  treeCopied: 'Copied',
+  treeLinkConflicts: 'Changed elsewhere meanwhile, links not updated: {files}',
+  treeOtherLocation: 'Another workspace or folder…',
+  treeChooseLocalFolder: 'Local folder…',
 };
 
 export const zh: Locale = {
@@ -649,6 +679,20 @@ export const zh: Locale = {
   workspaceFileSaved: '工作区文件已保存',
   workspaceFileFailed: '无法读取或写入工作区文件',
   noWorkspaceOpen: '请先打开文件夹或远程工作区',
+  treeRename: '重命名…',
+  treeMoveTo: '移动到…',
+  treeCopyTo: '复制到…',
+  treeDelete: '删除',
+  treeDeleteConfirm: '确定删除“{name}”？此操作无法撤销。',
+  treeInvalidName: '名称不能为空，也不能包含 \\ / : * ? " < > |',
+  treeTargetExists: '目标位置已有同名项目',
+  treeMoveIntoItself: '不能把文件夹移动到它自身之内',
+  treeOperationFailed: '文件操作失败',
+  treeMoved: '已移动，更新了 {n} 个文档中的链接',
+  treeCopied: '已复制',
+  treeLinkConflicts: '以下文档期间被其他程序修改，未更新链接：{files}',
+  treeOtherLocation: '其他工作区或文件夹…',
+  treeChooseLocalFolder: '本地文件夹…',
 };
 
 export const locales: Record<string, Locale> = { en, zh };

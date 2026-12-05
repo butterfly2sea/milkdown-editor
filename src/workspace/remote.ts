@@ -6,7 +6,7 @@ import { WebDAVClient } from '../sync/webdav-client';
 import { showRemoteFolderPicker } from '../sync/remote-folder-picker';
 import { getPassword, setPassword } from '../storage/credentials';
 import { normalizePath } from '../storage/paths';
-import { registerStorage } from '../storage/registry';
+import { hasStorageFor, registerStorage } from '../storage/registry';
 import { remotePrefix, remoteStorageId, WebDavStorage } from '../storage/webdav';
 import { i18n } from '../i18n';
 import { showForm } from '../ui/modal';
@@ -181,4 +181,29 @@ export async function chooseRemoteWorkspace(): Promise<WorkspaceDescriptor | nul
   const root = await showRemoteFolderPicker(storage.client, '/', i18n.t.remoteWorkspaceChooseFolder);
   if (!root) return null;
   return { version: 1, backend: 'webdav', server: choice.server, username: choice.username, root };
+}
+
+/** Any folder outside the open workspace: one on the local disk, or one on a
+ *  saved WebDAV server. Used as a copy/move destination.
+ *  @returns the folder as a storage path, or null when cancelled. */
+export async function chooseForeignFolder(): Promise<string | null> {
+  const LOCAL = '\u0000local';
+  const choice = await showPicker<SavedServer | typeof LOCAL>({
+    placeholder: i18n.t.treeOtherLocation,
+    items: () => [
+      { label: i18n.t.treeChooseLocalFolder, icon: '📁', value: LOCAL as SavedServer | typeof LOCAL },
+      ...savedServers().map((s) => ({ label: s.server, detail: s.username, icon: '🌐', value: s as SavedServer | typeof LOCAL })),
+    ],
+  });
+  if (choice === null) return null;
+  if (choice === LOCAL) {
+    const { open } = await import('@tauri-apps/plugin-dialog');
+    const dir = await open({ multiple: false, directory: true });
+    return typeof dir === 'string' ? normalizePath(dir) : null;
+  }
+  const storage = await connectWithPrompt(choice.server, choice.username);
+  if (!storage) return null;
+  if (!hasStorageFor(`${storage.prefix}/`)) registerStorage(storage.prefix, storage);
+  const folder = await showRemoteFolderPicker(storage.client, '/', i18n.t.remoteWorkspaceChooseFolder);
+  return folder ? storage.toPath(normalizePath(`/${folder}`)) : null;
 }
