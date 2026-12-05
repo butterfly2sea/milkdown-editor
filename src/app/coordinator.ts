@@ -729,6 +729,8 @@ export class AppCoordinator {
     fileTree.render(workspace.tree());
     fileTree.setActiveFile(getCurrentFilePath());
     refreshKnowledgeViews();
+    // A refresh may have picked up an outside edit of the open document.
+    void checkExternalChange().catch((err) => console.warn('[file] external change check failed:', err));
   };
 
   workspaces.onOpened = (workspace) => {
@@ -1225,26 +1227,48 @@ export class AppCoordinator {
 
   // -- External file change detection & file tree refresh on window focus --
   let focusRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Someone else (often an AI agent) changed the open document. With nothing
+   *  unsaved here, simply show their version; otherwise merge the two. */
+  let externalCheckRunning = false;
+  const checkExternalChange = async () => {
+    const filePath = getCurrentFilePath();
+    if (!filePath || externalCheckRunning || imageStorageConversionInFlight) return;
+    externalCheckRunning = true;
+    try {
+      if (!(await fileManager.checkExternalChange())) return;
+      if (!isUnsaved()) {
+        const content = await fileManager.reloadFile();
+        if (content !== null && getCurrentFilePath() === filePath) {
+          loadIntoEditor(content, { keepScroll: true });
+          statusBar.showMessage(i18n.t.fileReloadedExternal, 'info');
+        }
+        return;
+      }
+      const stored = await fileManager.readStored();
+      if (!stored || getCurrentFilePath() !== filePath) return;
+      const { showMergeModal } = await import('../sync/merge-modal');
+      const merged = await showMergeModal(baseName(filePath), getContent(), stored.text);
+      if (getCurrentFilePath() !== filePath) return;
+      if (merged === null) {
+        // Keep the local edits; the next save will ask again.
+        await fileManager.dismissExternalChange();
+        return;
+      }
+      fileManager.adoptVersion(stored.version);
+      loadIntoEditor(merged, { keepScroll: true });
+      // What is stored is their version; the merge is an unsaved edit on top.
+      fileManager.setBaseContent(stored.text);
+      appStore.set('hasUnsavedChanges', merged !== stored.text);
+      if (merged !== stored.text) fileManager.scheduleAutoSave(merged);
+    } finally {
+      externalCheckRunning = false;
+    }
+  };
+
   const refreshOnFocus = async () => {
     if (imageStorageConversionInFlight) return;
     try {
-      // Check if current file was modified externally
-      const filePath = getCurrentFilePath();
-      if (filePath) {
-        const changed = await fileManager.checkExternalChange();
-        if (changed) {
-          const message = isUnsaved()
-            ? i18n.t.fileChangedDiscardReload
-            : i18n.t.fileChangedReload;
-          if (confirm(message)) {
-            const content = await fileManager.reloadFile();
-            if (content !== null) loadIntoEditor(content);
-          } else {
-            await fileManager.dismissExternalChange();
-          }
-        }
-      }
-
+      await checkExternalChange();
       await workspaces.refresh();
     } catch (err) {
       console.warn('[file] external change check failed:', err);

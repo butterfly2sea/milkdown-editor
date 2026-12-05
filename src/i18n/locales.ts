@@ -291,6 +291,7 @@ export interface Locale {
   facetCount: string;
   backlinksNoDocument: string;
   backlinksCount: string;
+  fileReloadedExternal: string;
 }
 
 export const en: Locale = {
@@ -530,6 +531,7 @@ export const en: Locale = {
   facetCount: '{n} document(s)',
   backlinksNoDocument: 'Open a document of this workspace to see what links to it.',
   backlinksCount: '{n} document link(s) here',
+  fileReloadedExternal: 'Reloaded: the file was changed outside the editor',
 };
 
 export const zh: Locale = {
@@ -769,6 +771,7 @@ export const zh: Locale = {
   facetCount: '{n} 篇文档',
   backlinksNoDocument: '打开本工作区中的文档后，这里显示哪些文档链接到了它。',
   backlinksCount: '有 {n} 处链接指向此文档',
+  fileReloadedExternal: '文件在外部被修改，已重新载入',
 };
 
 export const locales: Record<string, Locale> = { en, zh };
