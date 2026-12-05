@@ -6,7 +6,7 @@
 // module is the missing half: work out what a local href names, and resolve it
 // against the document that contains it.
 
-import { dirOf, isAbsolute } from './image-assets';
+import { decodeHref as decode, dirOf, isAbsolute, normalizePath } from '../storage/paths';
 import { isDocLink } from './link-open';
 
 export type DocLinkTarget =
@@ -22,40 +22,6 @@ const MARKDOWN_EXT = /\.(?:md|markdown)$/i;
 /** A trailing extension of one to eight characters, which is what separates
  *  `report.pdf` from a bare `docs/2026-plan`. */
 const HAS_EXT = /\.[A-Za-z0-9]{1,8}$/;
-
-/** Markdown routinely spells non-ASCII paths percent-encoded (`%E4%B8%AD`),
- *  which the filesystem knows nothing about. A malformed escape is left alone
- *  rather than throwing. */
-function decode(part: string): string {
-  try {
-    return decodeURIComponent(part);
-  } catch {
-    return part;
-  }
-}
-
-/** Collapse `.` and `..` segments.
- *
- *  The OS would resolve them on its own, but the resulting string is also a
- *  document's *identity* here — the file tree highlights by it and the
- *  cross-window registry keys on it — so `a/../b.md` and `b.md` have to come
- *  out as the same path. */
-function normalizePath(path: string): string {
-  const drive = /^[a-zA-Z]:/.exec(path)?.[0] ?? '';
-  const body = path.slice(drive.length);
-  const rooted = body.startsWith('/');
-  const out: string[] = [];
-  for (const segment of body.split('/')) {
-    if (!segment || segment === '.') continue;
-    if (segment === '..') {
-      if (out.length && out[out.length - 1] !== '..') out.pop();
-      else if (!rooted) out.push('..');
-      continue;
-    }
-    out.push(segment);
-  }
-  return drive + (rooted ? '/' : '') + out.join('/');
-}
 
 /**
  * What a local href names, with any relative path resolved against `docPath`.

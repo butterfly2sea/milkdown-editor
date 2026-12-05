@@ -5,7 +5,17 @@ import { TextSelection, Plugin, PluginKey } from '@milkdown/kit/prose/state';
 import type { EditorView } from '@milkdown/kit/prose/view';
 import type { Crepe } from '@milkdown/crepe';
 import type { ImageStorageMode } from './image-storage';
-import { bytesToDataUrl, mimeFor } from './image-assets';
+import {
+  baseName,
+  bytesToDataUrl,
+  extFor,
+  fileToDataUrl,
+  isAbsolute,
+  isTauri,
+  mimeFor,
+  resolveLocalPath,
+  saveToAssets,
+} from './image-assets';
 
 // Image localization.
 //
@@ -18,57 +28,6 @@ import { bytesToDataUrl, mimeFor } from './image-assets';
 // `localizeAllImages` converts already-inserted remote / absolute images the
 // same way. Requires a saved file (for the target directory) and the Tauri
 // runtime; otherwise images fall back to inline data URLs (no data loss).
-
-const isTauri = (): boolean => '__TAURI_INTERNALS__' in window;
-
-const normalize = (p: string): string => p.replace(/\\/g, '/');
-const dirOf = (p: string): string => normalize(p).split('/').slice(0, -1).join('/');
-const baseName = (p: string): string => normalize(p).split('/').pop() ?? '';
-
-/** `/path/note.md` -> `note.assets` */
-function assetsDirName(mdPath: string): string {
-  return baseName(mdPath).replace(/\.(md|markdown)$/i, '') + '.assets';
-}
-
-const MIME_EXT: Record<string, string> = {
-  'image/png': 'png',
-  'image/jpeg': 'jpg',
-  'image/gif': 'gif',
-  'image/webp': 'webp',
-  'image/svg+xml': 'svg',
-  'image/bmp': 'bmp',
-  'image/x-icon': 'ico',
-  'image/avif': 'avif',
-};
-
-function extFor(name: string, mime: string): string {
-  const m = name.match(/\.([a-zA-Z0-9]+)(?:[?#]|$)/);
-  if (m) return m[1].toLowerCase();
-  return MIME_EXT[mime.toLowerCase()] ?? 'png';
-}
-
-function fileToDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
-}
-
-/** Write bytes into `<md>.assets/` and return the path relative to the md file. */
-async function saveToAssets(mdPath: string, bytes: Uint8Array, ext: string): Promise<string> {
-  const { mkdir, writeFile, exists } = await import('@tauri-apps/plugin-fs');
-  const dirName = assetsDirName(mdPath);
-  const dir = `${dirOf(mdPath)}/${dirName}`;
-  if (!(await exists(dir))) await mkdir(dir, { recursive: true });
-  const unique = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-  const fileName = `img-${unique}.${ext}`;
-  await writeFile(`${dir}/${fileName}`, bytes);
-  return `${dirName}/${fileName}`;
-}
-
-const isAbsolute = (p: string): boolean => /^([a-zA-Z]:[\\/]|\/)/.test(p);
 
 function insertImageBlocks(view: EditorView, sources: string[], pos?: number): boolean {
   const imageType = view.state.schema.nodes['image-block'];
@@ -99,10 +58,9 @@ export function buildImageBlockConfig(
     if (!url) return url;
     // Remote / data / already-converted URLs display as-is.
     if (/^(https?:|data:|blob:|asset:)/i.test(url)) return url;
-    const mdPath = getPath();
-    if (!isTauri() || !mdPath) return url;
-    const abs = isAbsolute(url) ? url : `${dirOf(mdPath)}/${url}`;
-    return convertFileSrc(abs);
+    if (!isTauri()) return url;
+    const abs = resolveLocalPath(url, getPath());
+    return abs ? convertFileSrc(abs) : url;
   };
 
   return { onUpload, blockOnUpload: onUpload, inlineOnUpload: onUpload, proxyDomURL };

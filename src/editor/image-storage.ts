@@ -3,11 +3,10 @@ import type { Crepe } from '@milkdown/crepe';
 import {
   baseName,
   bytesToDataUrl,
-  dirOf,
   extFor,
-  isAbsolute,
   isTauri,
   mimeFor,
+  resolveLocalPath,
   saveToAssets,
 } from './image-assets';
 
@@ -91,7 +90,8 @@ async function readImage(src: string, mdPath: string | null): Promise<ImageData>
   }
 
   if (!isTauri() || !mdPath) throw new Error('local-image-unavailable');
-  const path = isAbsolute(src) ? src : `${dirOf(mdPath)}/${src}`;
+  const path = resolveLocalPath(src, mdPath);
+  if (!path) throw new Error('local-image-unavailable');
   const { readFile } = await import('@tauri-apps/plugin-fs');
   return {
     bytes: await readFile(path),

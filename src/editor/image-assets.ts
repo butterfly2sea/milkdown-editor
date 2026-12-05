@@ -1,10 +1,8 @@
+import { baseName, dirOf } from '../storage/paths';
+
 export const isTauri = (): boolean => '__TAURI_INTERNALS__' in window;
 
-const normalize = (path: string): string => path.replace(/\\/g, '/');
-
-export const dirOf = (path: string): string => normalize(path).split('/').slice(0, -1).join('/');
-
-export const baseName = (path: string): string => normalize(path).split('/').pop() ?? '';
+export { baseName, dirOf, isAbsolute, resolveLocalPath } from '../storage/paths';
 
 function assetsDirName(mdPath: string): string {
   return baseName(mdPath).replace(/\.(md|markdown)$/i, '') + '.assets';
@@ -70,5 +68,3 @@ export async function saveToAssets(mdPath: string, bytes: Uint8Array, ext: strin
   await writeFile(`${dir}/${fileName}`, bytes);
   return `${dirName}/${fileName}`;
 }
-
-export const isAbsolute = (path: string): boolean => /^([a-zA-Z]:[\\/]|\/)/.test(path);
