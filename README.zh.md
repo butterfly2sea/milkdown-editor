@@ -291,6 +291,21 @@ GitHub Actions 会构建并发布安装包到 GitHub Releases：
 | macOS | ARM64 | `.dmg` |
 | Linux | x64 | `.deb`、`.AppImage` |
 
+### macOS 代码签名
+
+macOS 的钥匙串按应用的签名身份记住“始终允许”。未签名（仅临时签名）的构建每次启动都被当作陌生程序，访问保存的 WebDAV 密码时就会要求输入登录密码。给发布包配一个固定证书即可消除。免费 Apple ID 就能拿到可用的 **Apple Development** 证书：
+
+1. 安装 Xcode，打开 **Settings → Accounts**，添加 Apple ID，选中它的 *Personal Team*，点 **Manage Certificates… → + → Apple Development**。
+2. 打开“钥匙串访问”→“我的证书”，找到 `Apple Development: 你的名字 (XXXXXXXXXX)`，右键导出为 `.p12` 并设置一个导出密码。
+3. 在终端执行 `security find-identity -v -p codesigning`，记下这张证书的完整名称（引号里的部分）；再执行 `base64 -i 证书.p12 | pbcopy` 复制证书内容。
+4. 在 GitHub 仓库 **Settings → Secrets and variables → Actions** 中新建三个 secret：
+   * `APPLE_CERTIFICATE`：第 3 步复制的 base64 内容
+   * `APPLE_CERTIFICATE_PASSWORD`：第 2 步设置的导出密码
+   * `APPLE_SIGNING_IDENTITY`：第 3 步记下的证书完整名称
+5. 推送新的 tag。发布流程检测到这些 secret 后会用该证书签名 macOS 包；没有配置时行为与之前相同。
+
+换成签名版本后第一次启动仍会询问一次（新的签名身份），选择**始终允许**；之后只要沿用同一张证书，重启和升级都不会再问。证书有效期一年，到期后按同样步骤重新生成并更新 secret，届时会再询问一次。免费账号无法申请 Developer ID 证书和公证，首次打开时 Gatekeeper 的提示（右键“打开”或 `xattr -cr`）仍然存在。
+
 ## 技术栈
 
 | 组成 | 技术 |

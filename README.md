@@ -331,6 +331,21 @@ GitHub Actions will build and publish installers to GitHub Releases:
 | macOS    | ARM64        | `.dmg`              |
 | Linux    | x64          | `.deb`, `.AppImage` |
 
+### macOS Code Signing
+
+The macOS keychain remembers "Always Allow" per signing identity. An unsigned (ad-hoc signed) build is a stranger on every launch, so reading the saved WebDAV passwords asks for your login password each time. Signing releases with a fixed certificate removes that, and a free Apple ID is enough for an **Apple Development** certificate:
+
+1. In Xcode, open **Settings → Accounts**, add your Apple ID, select its *Personal Team*, then **Manage Certificates… → + → Apple Development**.
+2. In Keychain Access → *My Certificates*, export `Apple Development: Your Name (XXXXXXXXXX)` as a `.p12` with an export password.
+3. Run `security find-identity -v -p codesigning` and note the certificate's full name (the quoted part); run `base64 -i cert.p12 | pbcopy` to copy the certificate.
+4. In the GitHub repository, **Settings → Secrets and variables → Actions**, add:
+   * `APPLE_CERTIFICATE` — the base64 text from step 3
+   * `APPLE_CERTIFICATE_PASSWORD` — the export password from step 2
+   * `APPLE_SIGNING_IDENTITY` — the full certificate name from step 3
+5. Push a new tag. The release workflow signs the macOS builds when these secrets exist and behaves as before when they do not.
+
+The first launch of a signed build still asks once (a new identity) — choose **Always Allow**; after that, restarts and upgrades signed with the same certificate do not ask again. The certificate lasts a year; regenerate it and update the secrets when it expires (expect one more prompt). A free account cannot get a Developer ID certificate or notarization, so Gatekeeper's first-open warning remains.
+
 ## Adding a New Language
 
 1. Add a new locale object in `src/i18n/locales.ts`:
