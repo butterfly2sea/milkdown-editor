@@ -83,39 +83,63 @@ struct MenuLabels {
     menu_open_remote_workspace: String,
 }
 
+/// What the window currently has open, so commands that would only answer
+/// "open a workspace first" (or "sync is not configured") are not offered.
+#[derive(serde::Deserialize, Default, Clone, Copy)]
+#[serde(rename_all = "camelCase", default)]
+struct MenuContext {
+    workspace_open: bool,
+    gitea_configured: bool,
+    sync_enabled: bool,
+}
+
 fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
-    build_menu_with_labels(app, &default_labels(), "local")
+    build_menu_with_labels(app, &default_labels(), "local", MenuContext::default())
 }
 
 fn build_menu_with_labels(
     app: &tauri::AppHandle,
     labels: &MenuLabels,
     image_storage_mode: &str,
+    context: MenuContext,
 ) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     use tauri::menu::{
         CheckMenuItemBuilder, MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder,
     };
 
-    let file_menu = SubmenuBuilder::new(app, &labels.menu_file)
+    let mut file_menu = SubmenuBuilder::new(app, &labels.menu_file)
         .item(&MenuItemBuilder::with_id("new", &labels.menu_new).accelerator("CmdOrCtrl+N").build(app)?)
         .item(&MenuItemBuilder::with_id("open", &labels.menu_open).accelerator("CmdOrCtrl+O").build(app)?)
         .item(&MenuItemBuilder::with_id("open-recent", &labels.menu_open_recent).build(app)?)
-        .item(&MenuItemBuilder::with_id("daily-note", &labels.menu_daily_note).accelerator("CmdOrCtrl+Shift+D").build(app)?)
-        .item(&MenuItemBuilder::with_id("quick-open", &labels.menu_quick_open).accelerator("CmdOrCtrl+P").build(app)?)
         .item(&MenuItemBuilder::with_id("open-folder", &labels.menu_open_folder).build(app)?)
-        .item(&MenuItemBuilder::with_id("open-remote-workspace", &labels.menu_open_remote_workspace).build(app)?)
-        .item(&MenuItemBuilder::with_id("save-workspace-file", &labels.menu_save_workspace_file).build(app)?)
-        .item(&MenuItemBuilder::with_id("workspace-settings", &labels.menu_workspace_settings).build(app)?)
+        .item(&MenuItemBuilder::with_id("open-remote-workspace", &labels.menu_open_remote_workspace).build(app)?);
+    if context.workspace_open {
+        file_menu = file_menu
+            .separator()
+            .item(&MenuItemBuilder::with_id("quick-open", &labels.menu_quick_open).accelerator("CmdOrCtrl+P").build(app)?)
+            .item(&MenuItemBuilder::with_id("daily-note", &labels.menu_daily_note).accelerator("CmdOrCtrl+Shift+D").build(app)?)
+            .item(&MenuItemBuilder::with_id("save-workspace-file", &labels.menu_save_workspace_file).build(app)?)
+            .item(&MenuItemBuilder::with_id("workspace-settings", &labels.menu_workspace_settings).build(app)?);
+        if context.gitea_configured {
+            file_menu = file_menu
+                .item(&MenuItemBuilder::with_id("gitea-history", &labels.menu_gitea_history).build(app)?);
+        }
+    }
+    file_menu = file_menu
+        .separator()
         .item(&MenuItemBuilder::with_id("reveal-file", &labels.menu_reveal_file).build(app)?)
-        .item(&MenuItemBuilder::with_id("gitea-history", &labels.menu_gitea_history).build(app)?)
         .separator()
         .item(&MenuItemBuilder::with_id("save", &labels.menu_save).accelerator("CmdOrCtrl+S").build(app)?)
         .item(&MenuItemBuilder::with_id("save-as", &labels.menu_save_as).accelerator("CmdOrCtrl+Shift+S").build(app)?)
         .separator()
-        .item(&MenuItemBuilder::with_id("export-html", &labels.menu_export_html).build(app)?)
-        .separator()
-        .item(&MenuItemBuilder::with_id("sync-file", &labels.menu_sync_file).build(app)?)
-        .item(&MenuItemBuilder::with_id("mark-sync", &labels.menu_mark_sync).build(app)?)
+        .item(&MenuItemBuilder::with_id("export-html", &labels.menu_export_html).build(app)?);
+    if context.sync_enabled {
+        file_menu = file_menu
+            .separator()
+            .item(&MenuItemBuilder::with_id("sync-file", &labels.menu_sync_file).build(app)?)
+            .item(&MenuItemBuilder::with_id("mark-sync", &labels.menu_mark_sync).build(app)?);
+    }
+    let file_menu = file_menu
         .separator()
         .item(&PredefinedMenuItem::quit(app, None)?)
         .build()?;
@@ -138,7 +162,7 @@ fn build_menu_with_labels(
         )
         .build()?;
 
-    let edit_menu = SubmenuBuilder::new(app, &labels.menu_edit)
+    let mut edit_menu = SubmenuBuilder::new(app, &labels.menu_edit)
         .item(&MenuItemBuilder::with_id("undo", &labels.menu_undo).accelerator("CmdOrCtrl+Z").build(app)?)
         .item(&MenuItemBuilder::with_id("redo", &labels.menu_redo).accelerator("CmdOrCtrl+Shift+Z").build(app)?)
         .separator()
@@ -150,8 +174,12 @@ fn build_menu_with_labels(
         .item(&image_storage_menu)
         .separator()
         .item(&MenuItemBuilder::with_id("find", &labels.menu_find).accelerator("CmdOrCtrl+F").build(app)?)
-        .item(&MenuItemBuilder::with_id("find-replace", &labels.menu_find_replace).accelerator("CmdOrCtrl+H").build(app)?)
-        .item(&MenuItemBuilder::with_id("search-workspace", &labels.menu_search_workspace).accelerator("CmdOrCtrl+Shift+F").build(app)?)
+        .item(&MenuItemBuilder::with_id("find-replace", &labels.menu_find_replace).accelerator("CmdOrCtrl+H").build(app)?);
+    if context.workspace_open {
+        edit_menu = edit_menu
+            .item(&MenuItemBuilder::with_id("search-workspace", &labels.menu_search_workspace).accelerator("CmdOrCtrl+Shift+F").build(app)?);
+    }
+    let edit_menu = edit_menu
         .item(&MenuItemBuilder::with_id("annotation", &labels.menu_annotation).accelerator("CmdOrCtrl+Shift+M").build(app)?)
         .build()?;
 
@@ -188,9 +216,10 @@ fn update_menu(
     app: tauri::AppHandle,
     labels: MenuLabels,
     image_storage_mode: String,
+    context: Option<MenuContext>,
 ) -> Result<(), String> {
     eprintln!("[menu] update_menu called, file={}", labels.menu_file);
-    let menu = build_menu_with_labels(&app, &labels, &image_storage_mode)
+    let menu = build_menu_with_labels(&app, &labels, &image_storage_mode, context.unwrap_or_default())
         .map_err(|e| e.to_string())?;
 
     // Try window first, then app
