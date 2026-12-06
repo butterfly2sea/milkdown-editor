@@ -752,6 +752,7 @@ export class AppCoordinator {
 
   workspaces.onOpened = (workspace) => {
     addRecentWorkspace(workspace.descriptor, workspace.name);
+    updateSyncUi();
     sidebarEl.classList.add('open');
     sidebarTabs.setTabVisible('files', true);
     renderWorkspaceTree(workspace);
@@ -900,8 +901,15 @@ export class AppCoordinator {
   };
   syncManager.onAuthRequired = (server, username) => promptPassword(server, username);
   syncManager.init();
-  fileTree.syncEnabled = syncManager.isConfigured;
-  sidebarTabs.setTabVisible('remote', syncManager.isConfigured);
+  /** The "Remote" tab browses the per-file sync server. Inside a remote
+   *  workspace the file tree already is that server, and per-file sync of a
+   *  remote document makes no sense, so both step aside. */
+  const updateSyncUi = () => {
+    const inRemoteWorkspace = workspaces.current?.isRemote ?? false;
+    fileTree.syncEnabled = syncManager.isConfigured && !inRemoteWorkspace;
+    sidebarTabs.setTabVisible('remote', syncManager.isConfigured && !inRemoteWorkspace);
+  };
+  updateSyncUi();
   statusBar.onSyncClick = () => syncManager.sync();
 
   // File tree sync callbacks
@@ -955,8 +963,7 @@ export class AppCoordinator {
   // Re-init sync when config changes in settings
   setOnSyncConfigChange(() => {
     syncManager.restart();
-    fileTree.syncEnabled = syncManager.isConfigured;
-    sidebarTabs.setTabVisible('remote', syncManager.isConfigured);
+    updateSyncUi();
     initRemoteTree();
   });
 
