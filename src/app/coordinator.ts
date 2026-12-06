@@ -908,6 +908,12 @@ export class AppCoordinator {
     const inRemoteWorkspace = workspaces.current?.isRemote ?? false;
     fileTree.syncEnabled = syncManager.isConfigured && !inRemoteWorkspace;
     sidebarTabs.setTabVisible('remote', syncManager.isConfigured && !inRemoteWorkspace);
+    const workspace = workspaces.current;
+    i18n.setMenuContext({
+      workspaceOpen: !!workspace,
+      giteaConfigured: !!workspace && !!getWorkspaceSettings(workspace.descriptor).gitea?.url,
+      syncEnabled: syncManager.isConfigured && !inRemoteWorkspace,
+    });
   };
   updateSyncUi();
   statusBar.onSyncClick = () => syncManager.sync();
@@ -1251,7 +1257,10 @@ export class AppCoordinator {
 
   const openWorkspaceSettings = async () => {
     const workspace = requireWorkspace();
-    if (workspace && await editWorkspaceSettings(workspace)) refreshKnowledgeViews();
+    if (workspace && await editWorkspaceSettings(workspace)) {
+      refreshKnowledgeViews();
+      updateSyncUi();
+    }
   };
 
   {

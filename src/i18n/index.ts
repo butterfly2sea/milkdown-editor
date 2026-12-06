@@ -2,12 +2,19 @@ import { en, locales, type Locale } from './locales';
 
 export type { Locale };
 
+export interface MenuContext {
+  workspaceOpen: boolean;
+  giteaConfigured: boolean;
+  syncEnabled: boolean;
+}
+
 type ChangeListener = (locale: Locale, lang: string) => void;
 
 class I18n {
   private _lang: string = 'en';
   private _locale: Locale = en;
   private _imageStorageMode: 'base64' | 'local' | 'url' | 'mixed' = 'local';
+  private _menuContext: MenuContext = { workspaceOpen: false, giteaConfigured: false, syncEnabled: false };
   private listeners: ChangeListener[] = [];
 
   get lang(): string {
@@ -64,6 +71,16 @@ class I18n {
     this.syncNativeMenu();
   }
 
+  /** Commands that need a workspace (or sync) are only in the native menu
+   *  while they can do something. */
+  setMenuContext(context: MenuContext): void {
+    const c = this._menuContext;
+    if (c.workspaceOpen === context.workspaceOpen && c.giteaConfigured === context.giteaConfigured
+      && c.syncEnabled === context.syncEnabled) return;
+    this._menuContext = { ...context };
+    this.syncNativeMenu();
+  }
+
   private syncNativeMenu(): void {
     if (!('__TAURI_INTERNALS__' in window)) return;
 
@@ -71,6 +88,7 @@ class I18n {
       console.log('[i18n] syncing native menu to:', this._lang);
       invoke('update_menu', {
         imageStorageMode: this._imageStorageMode,
+        context: this._menuContext,
         labels: {
           menuFile: this._locale.menuFile,
           menuEdit: this._locale.menuEdit,

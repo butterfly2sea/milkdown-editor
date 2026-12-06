@@ -163,6 +163,7 @@ Opening a single file works as before. Opening a **folder** or a **WebDAV direct
 * **File → Open Recent…** lists local folders, remote workspaces and files together.
 * **Ignore rules** — `.gitignore` files are honoured; `.git/`, `node_modules/` and audio/video under any `raw/` folder are skipped when indexing.
 * The index refreshes on window focus and every two minutes, re-reading only files whose ETag / modification time changed.
+* Workspace commands — Quick Open, Search in Workspace, Today's Note, Save Workspace File, Workspace Settings and (once a Gitea repository is set) View History in Gitea — appear in the menus only while a workspace is open. The per-file sync commands appear only when WebDAV sync is configured and you are not inside a remote workspace.
 
 #### Sidebar views
 
