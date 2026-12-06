@@ -54,29 +54,41 @@ export class SyncManager {
     }
     this.setStatus('idle');
     this.notifyFileStatusChange();
-    this.ready = (async () => {
-      let password = await loadSyncPassword(config);
-      // A missing password (the keychain refused a rebuilt app) or a changed
-      // one would otherwise fail every request with 401 until restart.
-      for (let attempt = 0; attempt < 3 && this.config === config; attempt++) {
-        this.client.configure(config.serverUrl, config.username, password);
-        const probe = await this.client.testConnection(config.remotePath || '/');
-        if (probe.ok || (probe.status !== 401 && probe.status !== 403)) break;
-        const next = await this.onAuthRequired?.(config.serverUrl, config.username);
-        if (!next) {
-          this.setStatus('error');
-          return;
-        }
-        password = next;
-      }
-      if (this.config !== config) return;
-      this.client.configure(config.serverUrl, config.username, password);
-      this.startPeriodicSync();
-    })();
+    this.connecting = null;
+    // Only files marked for sync need the server right away; otherwise the
+    // password (a keychain read) waits until something actually uses it.
+    if (getSyncMappings().length) void this.ready;
   }
 
-  /** Resolves once the client has its credentials. */
-  ready: Promise<void> = Promise.resolve();
+  private connecting: Promise<void> | null = null;
+
+  /** Resolves once the client has its credentials, fetching them on first use. */
+  get ready(): Promise<void> {
+    const config = this.config;
+    if (!config?.enabled) return Promise.resolve();
+    this.connecting ??= this.connect(config);
+    return this.connecting;
+  }
+
+  private async connect(config: SyncConfig): Promise<void> {
+    let password = await loadSyncPassword(config);
+    // A missing password (the keychain refused a rebuilt app) or a changed
+    // one would otherwise fail every request with 401 until restart.
+    for (let attempt = 0; attempt < 3 && this.config === config; attempt++) {
+      this.client.configure(config.serverUrl, config.username, password);
+      const probe = await this.client.testConnection(config.remotePath || '/');
+      if (probe.ok || (probe.status !== 401 && probe.status !== 403)) break;
+      const next = await this.onAuthRequired?.(config.serverUrl, config.username);
+      if (!next) {
+        this.setStatus('error');
+        return;
+      }
+      password = next;
+    }
+    if (this.config !== config) return;
+    this.client.configure(config.serverUrl, config.username, password);
+    this.startPeriodicSync();
+  }
 
   stop(): void {
     if (this.intervalId) clearInterval(this.intervalId);
@@ -85,6 +97,7 @@ export class SyncManager {
 
   restart(): void {
     this.stop();
+    this.connecting = null;
     this._fileStatuses.clear();
     this.notifyFileStatusChange();
     this.init();
@@ -127,6 +140,9 @@ export class SyncManager {
   }
 
   async uploadFile(localPath: string, content: string): Promise<void> {
+    // Called after every save; a file that is not synced must not cost a
+    // credential lookup.
+    if (!this.config?.enabled || !getSyncMappings().some((m) => m.localPath === localPath)) return;
     await this.ready;
     const previousUpload = this.uploadLocks.get(localPath);
     const uploadTask = (async () => {
@@ -171,6 +187,7 @@ export class SyncManager {
   }
 
   async sync(): Promise<void> {
+    if (!this.config?.enabled || getSyncMappings().length === 0) return;
     await this.ready;
     if (!this.config?.enabled) return;
     const mappings = getSyncMappings();

@@ -1045,19 +1045,18 @@ export class AppCoordinator {
   };
 
   // Initialize remote tree when sync is configured
+  /** Connects (and so reads the password) only when the tab is opened. */
   const initRemoteTree = async () => {
-    if (syncManager.isConfigured) {
-      await syncManager.ready;
-      const config = (await import('../sync/sync-config')).getSyncConfig();
-      remoteTree.setClient(syncManager.webdavClient, config?.remotePath || '/');
-    }
+    if (!syncManager.isConfigured) return;
+    await syncManager.ready;
+    const config = (await import('../sync/sync-config')).getSyncConfig();
+    remoteTree.setClient(syncManager.webdavClient, config?.remotePath || '/');
   };
-  initRemoteTree();
 
   // Refresh remote tree when switching to Remote tab
   sidebarTabs.onTabChange = (tab) => {
     if (tab === 'remote' && syncManager.isConfigured) {
-      remoteTree.refresh().catch((err) => {
+      initRemoteTree().then(() => remoteTree.refresh()).catch((err) => {
         console.error('[remote] refresh failed:', err);
         toast(i18n.t.remoteRefreshFailed, 'error');
       });

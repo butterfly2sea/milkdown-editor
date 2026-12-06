@@ -308,6 +308,7 @@ export interface Locale {
   menuWorkspaceSettings: string;
   menuGiteaHistory: string;
   menuAnnotation: string;
+  webdavPasswordUnchanged: string;
 }
 
 export const en: Locale = {
@@ -562,6 +563,7 @@ export const en: Locale = {
   menuWorkspaceSettings: 'Workspace Settings...',
   menuGiteaHistory: 'View History in Gitea',
   menuAnnotation: 'Go to My Notes',
+  webdavPasswordUnchanged: 'Saved — leave empty to keep it',
 };
 
 export const zh: Locale = {
@@ -816,6 +818,7 @@ export const zh: Locale = {
   menuWorkspaceSettings: '工作区设置…',
   menuGiteaHistory: '在 Gitea 查看历史',
   menuAnnotation: '跳到我的批注',
+  webdavPasswordUnchanged: '已保存，留空则不修改',
 };
 
 export const locales: Record<string, Locale> = { en, zh };
