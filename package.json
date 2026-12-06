@@ -1,6 +1,6 @@
 {
   "name": "milkdown-editor",
-  "version": "0.22.4",
+  "version": "0.22.1",
   "type": "module",
   "private": true,
   "scripts": {

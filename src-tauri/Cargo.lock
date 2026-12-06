@@ -1973,7 +1973,7 @@ dependencies = [
 
 [[package]]
 name = "milkdown-editor"
-version = "0.22.4"
+version = "0.22.1"
 dependencies = [
  "open",
  "percent-encoding",
