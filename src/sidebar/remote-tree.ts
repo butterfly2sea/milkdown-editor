@@ -1,4 +1,4 @@
-import type { RemoteFileInfo } from '../sync/webdav-client';
+import { isUnauthorized, type RemoteFileInfo } from '../sync/webdav-client';
 import { WebDAVClient } from '../sync/webdav-client';
 import { i18n } from '../i18n';
 import { toast } from '../ui/toast';
@@ -57,7 +57,7 @@ export class RemoteFileTree {
         this.showMessage(i18n.t.empty, container);
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : i18n.t.loadRemoteFailed;
+      const msg = isUnauthorized(err) ? i18n.t.webdavAuthFailed : err instanceof Error ? err.message : i18n.t.loadRemoteFailed;
       console.error('[remote-tree] load directory failed:', err);
       toast(i18n.t.loadRemoteFailed, 'error');
       this.showMessage(msg, container);

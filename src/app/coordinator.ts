@@ -25,6 +25,7 @@ import { getWorkspaceSettings } from '../workspace/settings';
 import { locales } from '../i18n/locales';
 import { quickOpen as rankQuickOpen, searchText } from '../workspace/search';
 import { chooseRemoteWorkspace, prepareRemote, reconnect } from '../workspace/remote';
+import { promptPassword } from '../storage/credentials-prompt';
 import { addRecentFile, addRecentWorkspace, listRecent, removeRecent, type RecentItem } from '../workspace/recent';
 import { readWorkspaceFile, saveWorkspaceFile, WORKSPACE_EXT } from '../workspace/workspace-file';
 import { showPicker } from '../ui/picker';
@@ -897,6 +898,7 @@ export class AppCoordinator {
     const { showMergeModal } = await import('../sync/merge-modal');
     return showMergeModal(fileName, localContent, remoteContent);
   };
+  syncManager.onAuthRequired = (server, username) => promptPassword(server, username);
   syncManager.init();
   fileTree.syncEnabled = syncManager.isConfigured;
   sidebarTabs.setTabVisible('remote', syncManager.isConfigured);

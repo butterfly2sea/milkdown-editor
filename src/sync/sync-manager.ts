@@ -27,6 +27,8 @@ export class SyncManager {
   private _fileStatuses = new Map<string, SyncFileStatus>();
   private uploadLocks = new Map<string, Promise<void>>();
 
+  /** The server rejected the stored password; return a new one or null. */
+  public onAuthRequired?: (server: string, username: string) => Promise<string | null>;
   /** Called when only the remote changed. Return 'download' to overwrite local, 'ignore' to skip. */
   public onRemoteChanged?: (fileName: string) => Promise<'download' | 'ignore'>;
   /** Called when both sides changed. Receives local and remote content. Return merged content or null to skip. */
@@ -52,11 +54,25 @@ export class SyncManager {
     }
     this.setStatus('idle');
     this.notifyFileStatusChange();
-    this.ready = loadSyncPassword(config).then((password) => {
+    this.ready = (async () => {
+      let password = await loadSyncPassword(config);
+      // A missing password (the keychain refused a rebuilt app) or a changed
+      // one would otherwise fail every request with 401 until restart.
+      for (let attempt = 0; attempt < 3 && this.config === config; attempt++) {
+        this.client.configure(config.serverUrl, config.username, password);
+        const probe = await this.client.testConnection(config.remotePath || '/');
+        if (probe.ok || (probe.status !== 401 && probe.status !== 403)) break;
+        const next = await this.onAuthRequired?.(config.serverUrl, config.username);
+        if (!next) {
+          this.setStatus('error');
+          return;
+        }
+        password = next;
+      }
       if (this.config !== config) return;
       this.client.configure(config.serverUrl, config.username, password);
       this.startPeriodicSync();
-    });
+    })();
   }
 
   /** Resolves once the client has its credentials. */

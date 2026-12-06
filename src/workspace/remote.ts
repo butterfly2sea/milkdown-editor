@@ -5,6 +5,7 @@ import { getSyncConfig } from '../sync/sync-config';
 import { WebDAVClient } from '../sync/webdav-client';
 import { showRemoteFolderPicker } from '../sync/remote-folder-picker';
 import { getPassword, setPassword } from '../storage/credentials';
+import { promptPassword } from '../storage/credentials-prompt';
 import { normalizePath } from '../storage/paths';
 import { hasStorageFor, registerStorage } from '../storage/registry';
 import { remotePrefix, remoteStorageId, WebDavStorage } from '../storage/webdav';
@@ -45,16 +46,6 @@ function rememberServer(server: SavedServer): void {
   localStorage.setItem(SERVERS_KEY, JSON.stringify(list));
 }
 
-async function promptPassword(server: string, username: string): Promise<string | null> {
-  const values = await showForm({
-    title: i18n.t.webdavPasswordPrompt.replace('{user}', username).replace('{server}', server),
-    fields: [{ name: 'password', label: i18n.t.webdavPassword, type: 'password' }],
-  });
-  if (!values?.password) return null;
-  if (!(await setPassword(server, username, values.password))) toast(i18n.t.keychainUnavailable, 'warn');
-  return values.password;
-}
-
 async function connect(server: string, username: string, password: string): Promise<WebDavStorage> {
   const client = new WebDAVClient();
   client.configure(server, username, password);
@@ -71,12 +62,14 @@ async function connect(server: string, username: string, password: string): Prom
 
 /** A connected storage for `server` + `username`, asking for the password
  *  when the credential store has none (or the stored one is rejected). */
-async function connectWithPrompt(server: string, username: string): Promise<WebDavStorage | null> {
+async function connectWithPrompt(server: string, username: string, probePath = '/'): Promise<WebDavStorage | null> {
   let password = await getPassword(server, username) ?? await promptPassword(server, username);
-  for (let attempt = 0; password !== null && attempt < 2; attempt++) {
+  for (let attempt = 0; password !== null && attempt < 3; attempt++) {
     const storage = await connect(server, username, password);
-    const probe = await storage.client.testConnection();
-    if (probe.ok || !/\b401\b/.test(probe.error ?? '')) return storage;
+    const probe = await storage.client.testConnection(probePath);
+    // Anything but an auth refusal (offline, missing folder) is for the caller
+    // to deal with; only a wrong or missing password is worth asking about.
+    if (probe.ok || (probe.status !== 401 && probe.status !== 403)) return storage;
     toast(i18n.t.webdavAuthFailed, 'error');
     password = await promptPassword(server, username);
   }
@@ -89,7 +82,7 @@ async function connectWithPrompt(server: string, username: string): Promise<WebD
 export async function prepareRemote(descriptor: WorkspaceDescriptor): Promise<Workspace | null> {
   const { server, username } = descriptor;
   if (!server || !username) throw new Error('workspace-descriptor-incomplete');
-  const storage = await connectWithPrompt(server, username);
+  const storage = await connectWithPrompt(server, username, normalizePath(`/${descriptor.root}`));
   if (!storage) return null;
 
   const rootPath = storage.toPath(normalizePath(`/${descriptor.root}`));
