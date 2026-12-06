@@ -290,7 +290,7 @@ export function showSettingsModal(): void {
     };
     overlay.remove();
     void saveSyncConfig(newSyncConfig).then((secure) => {
-      if (!secure) toast(i18n.t.keychainUnavailable, 'warn');
+      if (!secure) toast(i18n.t.credentialSaveFailed, 'warn');
       _onSyncConfigChange?.();
     });
   });

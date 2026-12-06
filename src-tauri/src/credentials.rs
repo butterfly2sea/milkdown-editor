@@ -1,6 +1,6 @@
 //! WebDAV passwords, kept in `credentials.json` in the app data directory
-//! with owner-only permissions. The OS keychain was tried first, but on macOS
-//! an app without a notarized Developer ID signature is asked for the login
+//! with owner-only permissions. Deliberately not the OS keychain: on macOS an
+//! app without a notarized Developer ID signature is asked for the login
 //! password on every launch, and signing without notarization gets the app
 //! blocked outright — a file the app owns avoids both.
 

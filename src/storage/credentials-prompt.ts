@@ -12,6 +12,6 @@ export async function promptPassword(server: string, username: string): Promise<
     fields: [{ name: 'password', label: i18n.t.webdavPassword, type: 'password' }],
   });
   if (!values?.password) return null;
-  if (!(await setPassword(server, username, values.password))) toast(i18n.t.keychainUnavailable, 'warn');
+  if (!(await setPassword(server, username, values.password))) toast(i18n.t.credentialSaveFailed, 'warn');
   return values.password;
 }

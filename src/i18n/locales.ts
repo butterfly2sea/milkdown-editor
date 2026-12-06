@@ -221,7 +221,7 @@ export interface Locale {
   workspaceReadOnly: string;
 
   // Credentials
-  keychainUnavailable: string;
+  credentialSaveFailed: string;
 
   // Workspaces
   ok: string;
@@ -491,7 +491,7 @@ export const en: Locale = {
   welcomeSubtitle: 'Start typing your markdown here...',
   saveFailed: 'Could not save the file',
   workspaceReadOnly: 'This workspace is open read-only (offline cache); changes cannot be saved',
-  keychainUnavailable: 'Could not write the credential file; the password was kept in local app storage',
+  credentialSaveFailed: 'Could not write the credential file; the password was kept in local app storage',
   ok: 'OK',
   webdavPasswordPrompt: 'Password for {user} on {server}',
   webdavAuthFailed: 'WebDAV authentication failed — check the username and password',
@@ -747,7 +747,7 @@ export const zh: Locale = {
   welcomeSubtitle: '在这里开始书写你的 Markdown...',
   saveFailed: '保存文件失败',
   workspaceReadOnly: '工作区以只读方式打开（离线缓存），无法保存修改',
-  keychainUnavailable: '无法写入凭据文件，密码暂存在应用本地存储中',
+  credentialSaveFailed: '无法写入凭据文件，密码暂存在应用本地存储中',
   ok: '确定',
   webdavPasswordPrompt: '{server} 上 {user} 的密码',
   webdavAuthFailed: 'WebDAV 认证失败，请检查用户名和密码',
