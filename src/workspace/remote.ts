@@ -16,6 +16,7 @@ import { toast } from '../ui/toast';
 import { loadCache, saveCache } from './cache';
 import { CachedStorage } from './cached-storage';
 import { Workspace, type WorkspaceDescriptor } from './workspace';
+import { listRecent, type RecentItem } from './recent';
 
 export interface SavedServer { server: string; username: string }
 
@@ -137,19 +138,32 @@ export async function reconnect(workspace: Workspace): Promise<void> {
 /** The "open remote workspace" dialog: pick or add a server, then a folder. */
 export async function chooseRemoteWorkspace(): Promise<WorkspaceDescriptor | null> {
   const NEW = '\u0000new';
+  type Choice = SavedServer | WorkspaceDescriptor | typeof NEW;
   const servers = savedServers();
-  let choice: SavedServer | typeof NEW | null = servers.length
-    ? await showPicker<SavedServer | typeof NEW>({
+  // Workspaces opened before come first: one click reopens them, with no
+  // server or folder to pick again.
+  const recent = listRecent()
+    .filter((item): item is Extract<RecentItem, { kind: 'workspace' }> => item.kind === 'workspace' && item.descriptor.backend === 'webdav');
+  const picked: Choice | null = servers.length || recent.length
+    ? await showPicker<Choice>({
       placeholder: i18n.t.remoteWorkspaceChooseServer,
-      items: (q) => [
-        ...servers
-          .filter((s) => `${s.username}@${s.server}`.toLowerCase().includes(q.toLowerCase()))
-          .map((s) => ({ label: s.server, detail: s.username, icon: '🌐', value: s as SavedServer | typeof NEW })),
-        { label: i18n.t.remoteWorkspaceNewServer, icon: '＋', value: NEW },
-      ],
+      items: (q) => {
+        const match = (text: string) => text.toLowerCase().includes(q.toLowerCase());
+        return [
+          ...recent
+            .filter((r) => match(`${r.label} ${r.descriptor.server}${r.descriptor.root}`))
+            .map((r) => ({ label: r.label, detail: `${r.descriptor.username}@${r.descriptor.server}${r.descriptor.root}`, icon: '🗂', value: r.descriptor as Choice })),
+          ...servers
+            .filter((s) => match(`${s.username}@${s.server}`))
+            .map((s) => ({ label: s.server, detail: `${s.username} · ${i18n.t.remoteWorkspaceBrowseServer}`, icon: '🌐', value: s as Choice })),
+          { label: i18n.t.remoteWorkspaceNewServer, icon: '＋', value: NEW as Choice },
+        ];
+      },
     })
     : NEW;
-  if (choice === null) return null;
+  if (picked === null) return null;
+  if (picked !== NEW && 'backend' in picked) return picked;
+  let choice: SavedServer | typeof NEW = picked;
 
   if (choice === NEW) {
     const values = await showForm({

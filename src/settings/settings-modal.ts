@@ -159,12 +159,11 @@ export function showSettingsModal(): void {
 
   const syncUrlInput = createField(i18n.t.webdavServerUrl, syncConfig?.serverUrl ?? '', 'https://dav.example.com/dav');
   const syncUserInput = createField(i18n.t.webdavUsername, syncConfig?.username ?? '', '');
-  const syncPassInput = createField(i18n.t.webdavPassword, '', '', 'password');
-  if (syncConfig) {
-    void loadSyncPassword(syncConfig).then((password) => {
-      if (!syncPassInput.value) syncPassInput.value = password;
-    });
-  }
+  // Not read back for display: that alone would be a keychain access (and on
+  // macOS a password prompt) every time the settings open.
+  const syncPassInput = createField(
+    i18n.t.webdavPassword, '', syncConfig?.username ? i18n.t.webdavPasswordUnchanged : '', 'password',
+  );
   const syncPathInput = createField(i18n.t.webdavRemotePath, syncConfig?.remotePath ?? '/milkdown', '/milkdown');
 
   // Sync interval
@@ -207,7 +206,9 @@ export function showSettingsModal(): void {
   testResult.style.cssText = 'font-size: 12px; margin-left: 8px;';
   testBtn.addEventListener('click', async () => {
     const client = new WebDAVClient();
-    client.configure(syncUrlInput.value.trim(), syncUserInput.value, syncPassInput.value);
+    const password = syncPassInput.value
+      || (syncConfig ? await loadSyncPassword({ ...syncConfig, serverUrl: syncUrlInput.value.trim(), username: syncUserInput.value }) : '');
+    client.configure(syncUrlInput.value.trim(), syncUserInput.value, password);
     testResult.textContent = '...';
     testResult.style.color = 'var(--text-muted, #999)';
     const result = await client.testConnection();

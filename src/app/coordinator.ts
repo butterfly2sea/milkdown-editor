@@ -56,6 +56,7 @@ import {
 } from '../editor/image-storage';
 
 const defaultContent = '';
+const LAST_WORKSPACE_KEY = 'last-workspace';
 
 export function renderFatalError(err: unknown): void {
   console.error('[FATAL] App init failed:', err);
@@ -752,6 +753,7 @@ export class AppCoordinator {
 
   workspaces.onOpened = (workspace) => {
     addRecentWorkspace(workspace.descriptor, workspace.name);
+    localStorage.setItem(LAST_WORKSPACE_KEY, JSON.stringify(workspace.descriptor));
     updateSyncUi();
     sidebarEl.classList.add('open');
     sidebarTabs.setTabVisible('files', true);
@@ -867,6 +869,21 @@ export class AppCoordinator {
       if (!hasStorageFor(chosen.path)) return;
     }
     if ((await openFile(chosen.path)) === 'failed') removeRecent(chosen);
+  };
+
+  /** Reopen the workspace that was open when the app last ran. Quiet on
+   *  failure: the folder may be gone or the password prompt dismissed, and
+   *  neither should greet the user with an error on launch. */
+  const restoreLastWorkspace = async () => {
+    const saved = localStorage.getItem(LAST_WORKSPACE_KEY);
+    if (!saved || workspaces.current) return;
+    try {
+      await workspaces.open(JSON.parse(saved) as WorkspaceDescriptor);
+      syncReadOnly();
+    } catch (err) {
+      console.warn('[workspace] could not restore the last workspace:', err);
+      if (err instanceof Error && err.message.startsWith('not-a-directory')) localStorage.removeItem(LAST_WORKSPACE_KEY);
+    }
   };
 
   const openRemoteWorkspace = async () => {
@@ -1045,19 +1062,18 @@ export class AppCoordinator {
   };
 
   // Initialize remote tree when sync is configured
+  /** Connects (and so reads the password) only when the tab is opened. */
   const initRemoteTree = async () => {
-    if (syncManager.isConfigured) {
-      await syncManager.ready;
-      const config = (await import('../sync/sync-config')).getSyncConfig();
-      remoteTree.setClient(syncManager.webdavClient, config?.remotePath || '/');
-    }
+    if (!syncManager.isConfigured) return;
+    await syncManager.ready;
+    const config = (await import('../sync/sync-config')).getSyncConfig();
+    remoteTree.setClient(syncManager.webdavClient, config?.remotePath || '/');
   };
-  initRemoteTree();
 
   // Refresh remote tree when switching to Remote tab
   sidebarTabs.onTabChange = (tab) => {
     if (tab === 'remote' && syncManager.isConfigured) {
-      remoteTree.refresh().catch((err) => {
+      initRemoteTree().then(() => remoteTree.refresh()).catch((err) => {
         console.error('[remote] refresh failed:', err);
         toast(i18n.t.remoteRefreshFailed, 'error');
       });
@@ -1551,7 +1567,10 @@ export class AppCoordinator {
     listenerSetup.then(async () => {
       const { invoke } = await import('@tauri-apps/api/core');
       const path = await invoke<string | null>('take_pending_file');
-      if (!path) return;
+      if (!path) {
+        await restoreLastWorkspace();
+        return;
+      }
       console.log('[pending-path] opening:', path);
       // Use fs plugin to check if path is a directory
       try {

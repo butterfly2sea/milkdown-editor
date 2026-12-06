@@ -5,6 +5,12 @@
 
 const FALLBACK_KEY = 'webdav-passwords';
 
+/** One credential-store read per account per run. On macOS every keychain
+ *  access by an app the item's ACL does not yet trust asks for the login
+ *  password, so repeated reads (startup, settings, each workspace open) used to
+ *  mean repeated prompts. */
+const cache = new Map<string, Promise<string | null>>();
+
 const account = (server: string, username: string): string =>
   `${username}@${server.replace(/\/+$/, '')}`;
 
@@ -24,8 +30,17 @@ function writeFallback(map: Record<string, string>): void {
   else localStorage.removeItem(FALLBACK_KEY);
 }
 
-export async function getPassword(server: string, username: string): Promise<string | null> {
+export function getPassword(server: string, username: string): Promise<string | null> {
   const key = account(server, username);
+  let pending = cache.get(key);
+  if (!pending) {
+    pending = readPassword(key);
+    cache.set(key, pending);
+  }
+  return pending;
+}
+
+async function readPassword(key: string): Promise<string | null> {
   if (inTauri()) {
     try {
       const { invoke } = await import('@tauri-apps/api/core');
@@ -42,6 +57,10 @@ export async function getPassword(server: string, username: string): Promise<str
 export async function setPassword(server: string, username: string, password: string): Promise<boolean> {
   const key = account(server, username);
   const fallback = readFallback();
+  // Writing an unchanged password back would cost another keychain prompt.
+  const known = cache.has(key) ? await cache.get(key) : undefined;
+  if (known === password) return !(key in fallback);
+  cache.set(key, Promise.resolve(password));
   if (inTauri()) {
     try {
       const { invoke } = await import('@tauri-apps/api/core');
