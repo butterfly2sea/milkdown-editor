@@ -1,4 +1,4 @@
-import { WebDAVClient } from './webdav-client';
+import { isUnauthorized, WebDAVClient } from './webdav-client';
 import { i18n } from '../i18n';
 import { toast } from '../ui/toast';
 
@@ -134,7 +134,7 @@ export function showRemoteFolderPicker(
       } catch (e) {
         const errEl = document.createElement('div');
         errEl.style.cssText = 'padding: 8px; font-size: 12px; color: #e53e3e;';
-        errEl.textContent = e instanceof Error ? e.message : i18n.t.loadRemoteFailed;
+        errEl.textContent = isUnauthorized(e) ? i18n.t.webdavAuthFailed : e instanceof Error ? e.message : i18n.t.loadRemoteFailed;
         container.appendChild(errEl);
       }
     };

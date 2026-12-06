@@ -9,6 +9,16 @@ export interface RemoteFileInfo {
   etag: string | null;
 }
 
+export class WebDAVHttpError extends Error {
+  constructor(method: string, public readonly status: number) {
+    super(`${method} failed: ${status}`);
+    this.name = 'WebDAVHttpError';
+  }
+}
+
+export const isUnauthorized = (err: unknown): boolean =>
+  err instanceof WebDAVHttpError && (err.status === 401 || err.status === 403);
+
 /** The server refused a conditional write: the resource changed since its
  *  ETag was read. */
 export class PreconditionFailedError extends Error {
@@ -32,13 +42,15 @@ export class WebDAVClient {
     this.authHeader = 'Basic ' + btoa(username + ':' + password);
   }
 
-  async testConnection(): Promise<{ ok: boolean; error?: string }> {
+  /** @param path probe this directory rather than the server root — a root
+   *  that allows anonymous access says nothing about the folder in use. */
+  async testConnection(path = '/'): Promise<{ ok: boolean; error?: string; status?: number }> {
     try {
-      const response = await this.request('PROPFIND', '/', { Depth: '0' });
+      const response = await this.request('PROPFIND', path, { Depth: '0' });
       if (response.ok || response.status === 207) {
-        return { ok: true };
+        return { ok: true, status: response.status };
       }
-      return { ok: false, error: `HTTP ${response.status} ${response.statusText}` };
+      return { ok: false, status: response.status, error: `HTTP ${response.status} ${response.statusText}` };
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
@@ -63,7 +75,7 @@ export class WebDAVClient {
   async list(remotePath: string, depth: '0' | '1' = '1'): Promise<RemoteFileInfo[]> {
     const response = await this.request('PROPFIND', remotePath, { Depth: depth });
     if (!response.ok && response.status !== 207) {
-      throw new Error(`PROPFIND failed: ${response.status}`);
+      throw new WebDAVHttpError('PROPFIND', response.status);
     }
 
     const xml = await response.text();
