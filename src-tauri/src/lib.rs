@@ -1,6 +1,6 @@
 mod doc_registry;
 mod reveal;
-mod secrets;
+mod credentials;
 mod webdav_proxy;
 
 use doc_registry::DocRegistry;
@@ -415,6 +415,7 @@ pub fn run() {
         // when the file to open arrives, and the path would be dropped.
         .manage(PendingFile(Mutex::new(None)))
         .manage(webdav_proxy::DavCredentials::default())
+        .manage(credentials::CredentialStore::default())
         .register_asynchronous_uri_scheme_protocol("mdav", webdav_proxy::handle)
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
@@ -428,9 +429,9 @@ pub fn run() {
             doc_registry::release_document,
             doc_registry::focus_document_owner,
             reveal::reveal_in_file_manager,
-            secrets::secret_get,
-            secrets::secret_set,
-            secrets::secret_delete,
+            credentials::credential_get,
+            credentials::credential_set,
+            credentials::credential_delete,
             webdav_proxy::webdav_register
         ])
         .setup(move |app| {

@@ -3,9 +3,8 @@ import { showForm } from '../ui/modal';
 import { toast } from '../ui/toast';
 import { setPassword } from './credentials';
 
-/** Ask for the password of `username` on `server` and store it in the
- *  credential store. Used whenever the stored one is missing or rejected —
- *  the keychain may refuse a rebuilt, re-signed app, and a server password may
+/** Ask for the password of `username` on `server` and store it. Used
+ *  whenever the stored one is missing or rejected — a server password may
  *  simply have changed. */
 export async function promptPassword(server: string, username: string): Promise<string | null> {
   const values = await showForm({
