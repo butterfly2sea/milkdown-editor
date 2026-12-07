@@ -56,7 +56,7 @@ export class SyncManager {
     this.notifyFileStatusChange();
     this.connecting = null;
     // Only files marked for sync need the server right away; otherwise the
-    // password (a keychain read) waits until something actually uses it.
+    // password waits until something actually uses it.
     if (getSyncMappings().length) void this.ready;
   }
 
@@ -72,8 +72,8 @@ export class SyncManager {
 
   private async connect(config: SyncConfig): Promise<void> {
     let password = await loadSyncPassword(config);
-    // A missing password (the keychain refused a rebuilt app) or a changed
-    // one would otherwise fail every request with 401 until restart.
+    // A missing or changed password would otherwise fail every request with
+    // 401 until restart.
     for (let attempt = 0; attempt < 3 && this.config === config; attempt++) {
       this.client.configure(config.serverUrl, config.username, password);
       const probe = await this.client.testConnection(config.remotePath || '/');

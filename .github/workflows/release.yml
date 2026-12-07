@@ -56,28 +56,6 @@ jobs:
 
       - run: npm ci
 
-      # A stable signing identity is what lets macOS remember "Always Allow" for
-      # the keychain item holding WebDAV passwords; an ad-hoc signed build is a
-      # stranger on every launch. Without the secrets the build stays ad-hoc
-      # signed, exactly as before.
-      - name: Configure macOS code signing
-        if: startsWith(matrix.platform, 'macos')
-        env:
-          CERT: ${{ secrets.APPLE_CERTIFICATE }}
-          CERT_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-        run: |
-          if [ -z "$CERT" ] || [ -z "$IDENTITY" ]; then
-            echo "No signing certificate configured; the app stays ad-hoc signed."
-            exit 0
-          fi
-          {
-            echo "APPLE_CERTIFICATE=$CERT"
-            echo "APPLE_CERTIFICATE_PASSWORD=$CERT_PASSWORD"
-            echo "APPLE_SIGNING_IDENTITY=$IDENTITY"
-            echo "KEYCHAIN_PASSWORD=$(openssl rand -hex 16)"
-          } >> "$GITHUB_ENV"
-
       - name: Build Tauri (Linux)
         if: matrix.platform == 'ubuntu-22.04'
         run: |

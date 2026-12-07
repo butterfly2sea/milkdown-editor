@@ -36,7 +36,7 @@ A Typora-like WYSIWYG Markdown editor built with [Milkdown](https://milkdown.dev
 
 * **Knowledge Workspaces** — Open a local folder or a WebDAV directory as a workspace: full-text search, quick open, backlinks, topic navigation, frontmatter facets, and link-preserving rename/move — the same for both backends
 
-* **Remote Workspaces** — Read and write a WebDAV server directly (no local mirror), ETag-protected saves, offline read-only cache, `.mdws` workspace files you can double-click, passwords in the system keychain
+* **Remote Workspaces** — Read and write a WebDAV server directly (no local mirror), ETag-protected saves, offline read-only cache, `.mdws` workspace files you can double-click, passwords remembered locally after one sign-in
 
 * **Export** — Export to HTML (with embedded styles) or PDF (via print)
 
@@ -158,11 +158,11 @@ Local images render through Tauri's asset protocol while Markdown keeps portable
 Opening a single file works as before. Opening a **folder** or a **WebDAV directory** opens a *workspace*: a root plus the storage it lives on. Every feature below is written once against that storage and works identically locally and remotely.
 
 * **File → Open Folder…** opens a local workspace; **File → Open Remote Workspace…** lets you pick a saved WebDAV server (or add one) and a directory on it. The server is read and written directly — there is no local copy to keep in sync. Saves carry `If-Match`; if someone (say an AI agent) changed the file first, the diff-merge dialog opens instead of overwriting.
-* **Workspace files (`.mdws`)** — **File → Save Workspace File…** writes a tiny JSON file such as `{"version":1,"backend":"webdav","server":"https://dav.example.com","root":"/kb","username":"me"}`. Double-click it (it is associated with the app) to reopen the workspace, like a folder. It never contains a password: passwords are stored per server + user in the system keychain (Keychain / Credential Manager / Secret Service). `"backend":"local"` with a local `root` (relative roots are resolved against the `.mdws` file) works the same way.
+* **Workspace files (`.mdws`)** — **File → Save Workspace File…** writes a tiny JSON file such as `{"version":1,"backend":"webdav","server":"https://dav.example.com","root":"/kb","username":"me"}`. Double-click it (it is associated with the app) to reopen the workspace, like a folder. It never contains a password: passwords are stored per server + user in `credentials.json` in the app data directory (readable by your user only). `"backend":"local"` with a local `root` (relative roots are resolved against the `.mdws` file) works the same way.
 * **Offline** — remote workspaces keep their Markdown and index in the app data directory (`cache/<hash>/`). When the server cannot be reached, the workspace opens read-only from that cache and becomes editable again as soon as the server answers. Deleting the cache loses nothing.
 * **File → Open Recent…** lists local folders, remote workspaces and files together.
 * The workspace open when you quit is reopened on the next launch. **Open Remote Workspace…** lists remote workspaces you opened before at the top, so reopening one needs no server or folder choice.
-* Passwords are read from the keychain at most once per account per run, and only when a remote workspace or synced file actually needs them. On macOS the first read after installing or updating the app may ask for your login password — choose **Always Allow** and it will not ask again for that version.
+* A password is entered once and reused on every launch, with no system password prompt; you are asked again only if the server rejects it. It is only read when a remote workspace or synced file actually needs it.
 * **Ignore rules** — `.gitignore` files are honoured; `.git/`, `node_modules/` and audio/video under any `raw/` folder are skipped when indexing.
 * The index refreshes on window focus and every two minutes, re-reading only files whose ETag / modification time changed.
 * Workspace commands — Quick Open, Search in Workspace, Today's Note, Save Workspace File, Workspace Settings and (once a Gitea repository is set) View History in Gitea — appear in the menus only while a workspace is open. The per-file sync commands appear only when WebDAV sync is configured and you are not inside a remote workspace.
@@ -330,21 +330,6 @@ GitHub Actions will build and publish installers to GitHub Releases:
 | macOS    | x64          | `.dmg`              |
 | macOS    | ARM64        | `.dmg`              |
 | Linux    | x64          | `.deb`, `.AppImage` |
-
-### macOS Code Signing
-
-The macOS keychain remembers "Always Allow" per signing identity. An unsigned (ad-hoc signed) build is a stranger on every launch, so reading the saved WebDAV passwords asks for your login password each time. Signing releases with a fixed certificate removes that, and a free Apple ID is enough for an **Apple Development** certificate:
-
-1. In Xcode, open **Settings → Accounts**, add your Apple ID, select its *Personal Team*, then **Manage Certificates… → + → Apple Development**.
-2. In Keychain Access → *My Certificates*, export `Apple Development: Your Name (XXXXXXXXXX)` as a `.p12` with an export password.
-3. Run `security find-identity -v -p codesigning` and note the certificate's full name (the quoted part); run `base64 -i cert.p12 | pbcopy` to copy the certificate.
-4. In the GitHub repository, **Settings → Secrets and variables → Actions**, add:
-   * `APPLE_CERTIFICATE` — the base64 text from step 3
-   * `APPLE_CERTIFICATE_PASSWORD` — the export password from step 2
-   * `APPLE_SIGNING_IDENTITY` — the full certificate name from step 3
-5. Push a new tag. The release workflow signs the macOS builds when these secrets exist and behaves as before when they do not.
-
-The first launch of a signed build still asks once (a new identity) — choose **Always Allow**; after that, restarts and upgrades signed with the same certificate do not ask again. The certificate lasts a year; regenerate it and update the secrets when it expires (expect one more prompt). A free account cannot get a Developer ID certificate or notarization, so Gatekeeper's first-open warning remains.
 
 ## Adding a New Language
 

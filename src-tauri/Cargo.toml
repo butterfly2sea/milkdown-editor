@@ -1,6 +1,6 @@
 [package]
 name = "milkdown-editor"
-version = "0.22.4"
+version = "0.22.1"
 edition = "2021"
 
 [lib]
@@ -19,5 +19,4 @@ tauri-plugin-http = { version = "2", features = ["dangerous-settings"] }
 open = "5"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-keyring = "4"
 percent-encoding = "2"

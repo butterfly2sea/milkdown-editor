@@ -178,7 +178,7 @@ export async function chooseRemoteWorkspace(): Promise<WorkspaceDescriptor | nul
     if (!values) return null;
     choice = { server: values.server.trim().replace(/\/+$/, ''), username: values.username };
     if (values.password && !(await setPassword(choice.server, choice.username, values.password))) {
-      toast(i18n.t.keychainUnavailable, 'warn');
+      toast(i18n.t.credentialSaveFailed, 'warn');
     }
   }
 

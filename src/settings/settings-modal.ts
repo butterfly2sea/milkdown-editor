@@ -159,8 +159,7 @@ export function showSettingsModal(): void {
 
   const syncUrlInput = createField(i18n.t.webdavServerUrl, syncConfig?.serverUrl ?? '', 'https://dav.example.com/dav');
   const syncUserInput = createField(i18n.t.webdavUsername, syncConfig?.username ?? '', '');
-  // Not read back for display: that alone would be a keychain access (and on
-  // macOS a password prompt) every time the settings open.
+  // Passwords are never shown again once saved; an empty field keeps it.
   const syncPassInput = createField(
     i18n.t.webdavPassword, '', syncConfig?.username ? i18n.t.webdavPasswordUnchanged : '', 'password',
   );
@@ -291,7 +290,7 @@ export function showSettingsModal(): void {
     };
     overlay.remove();
     void saveSyncConfig(newSyncConfig).then((secure) => {
-      if (!secure) toast(i18n.t.keychainUnavailable, 'warn');
+      if (!secure) toast(i18n.t.credentialSaveFailed, 'warn');
       _onSyncConfigChange?.();
     });
   });
