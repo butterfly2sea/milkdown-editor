@@ -4,8 +4,43 @@ on:
   push:
     tags: ['v*']
 
+# One release per tag, created before any build starts. Each platform used to
+# create the release itself; jobs finishing close together then raced and one
+# of them failed after uploading into a duplicate draft. Builds now only upload
+# into this release, and it is published once every platform has succeeded —
+# a failed build leaves a draft rather than a release missing installers.
 jobs:
+  create-release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      release_id: ${{ steps.release.outputs.id }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Create draft release (or reuse it on a re-run)
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # Most recent releases come first; a tag being released is among them.
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq "map(select(.tag_name == \"$TAG\"))[0].id // empty")
+          if [ -z "$id" ]; then
+            id=$(gh api "repos/$GITHUB_REPOSITORY/releases" \
+              -f tag_name="$TAG" \
+              -f name="Milkdown Editor $TAG" \
+              -F draft=true \
+              -F prerelease=false \
+              -f body="$(cat .github/release-notes.md)" \
+              --jq .id)
+          fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: create-release
     permissions:
       contents: write
     strategy:
@@ -85,38 +120,35 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: v__VERSION__
-          releaseName: Milkdown Editor v__VERSION__
-          releaseBody: |
-            Download the installer for your platform.
-
-            ## Downloads
-            - **Windows**: `.msi` or `.exe` installer
-            - **macOS**: `.dmg` disk image
-            - **Linux**: `.deb` package or `.AppImage`
-
-            ## macOS Note
-            The macOS build is not notarized. If macOS shows "damaged" or "unidentified developer" warning, use one of these methods:
-            1. Right-click the app → Open → Confirm
-            2. Run in Terminal: `xattr -cr /Applications/Milkdown\ Editor.app`
-
-            ### Opening `.md` files with Milkdown
-            Select a `.md` file in Finder, press `Cmd+I`, pick **Milkdown Editor** under *Open with*, then click **Change All…**.
-
-            If it does not stick, macOS is probably resolving the association to a stale copy of the app. Keep exactly one copy in `/Applications`, delete any others, then rebuild the LaunchServices database and set it again:
-            ```bash
-            LSR=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
-            $LSR -kill -r -domain local -domain system -domain user
-            $LSR -f "/Applications/Milkdown Editor.app"
-            ```
-          releaseDraft: false
-          prerelease: false
+          releaseId: ${{ needs.create-release.outputs.release_id }}
           args: --target ${{ matrix.target }}
 
       - name: Upload Linux artifacts to release
         if: matrix.platform == 'ubuntu-22.04'
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.deb
-            src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          shopt -s nullglob
+          files=(src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.deb
+                 src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "No Linux bundles found" >&2
+            exit 1
+          fi
+          gh release upload "$TAG" "${files[@]}" --clobber
+
+  publish-release:
+    needs: [create-release, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ needs.create-release.outputs.release_id }}
+        run: |
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" \
+            -F draft=false \
+            -f make_latest=true
