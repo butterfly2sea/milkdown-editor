@@ -23,6 +23,7 @@ import { imageBlockAltSchema } from './plugins/image-block-alt';
 import { configureMarkdownStringify, installMarkdownNormalizer } from './markdown-format';
 import { preserveSourceBlocks } from './source-preserve';
 import { codeBlockMultiCursorExtensions } from './cm-multi-cursor';
+import { codeBlockSearchOverride } from './code-block-keymap';
 import { createMultiCursorPlugin } from './plugins/multi-cursor';
 import { createLinkClickPlugin } from './plugins/link-click';
 import { createLinkCompletionPlugin } from './link-completion';
@@ -101,7 +102,7 @@ export async function createEditor(
         onUrlUploadRequired,
       ),
       [CrepeFeature.CodeMirror]: {
-        extensions: codeBlockMultiCursorExtensions,
+        extensions: [...codeBlockMultiCursorExtensions, codeBlockSearchOverride],
         // The button gives no feedback of its own, so a successful copy used to
         // look exactly like the broken one.
         onCopy: markCodeBlockCopied,
