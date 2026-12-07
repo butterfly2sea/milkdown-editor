@@ -92,7 +92,7 @@ Every document switch — a link jump, a click in the file tree, `Ctrl+O` — is
 * Toggles: **Aa** match case, **ab** whole word, **`.*`** regular expression.
 * In regex mode, replacements support capture groups (`$1`, `$2`, `$&`).
 * `Enter` / `Shift+Enter` jump to the next / previous match. The bar stays pinned to the top-right.
-* Works the same in WYSIWYG and source mode.
+* Works the same in WYSIWYG and source mode. `Ctrl+F` inside a code block opens this same bar, and code blocks are searched and replaced along with the rest of the document.
 
 ### Multiple Cursors
 
