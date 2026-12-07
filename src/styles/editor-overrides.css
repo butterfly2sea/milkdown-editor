@@ -55,6 +55,16 @@
 .milkdown .milkdown-table-block .table-wrapper {
   max-width: 100%;
   overflow-x: auto;
+  /* Only sideways: `auto` on one axis turns the other into `auto` too, and
+     the horizontal bar's own height then sprouts a second, vertical one. */
+  overflow-y: hidden;
+}
+
+/* A wide table gets room for its scrollbar below the last row. The attribute
+   is set by `table-overflow.ts`; flipping it also makes WebKit lay out the
+   blocks below again, which it otherwise skips when the bar appears. */
+.milkdown .milkdown-table-block .table-wrapper[data-hscroll="true"] {
+  padding-bottom: 6px;
 }
 
 .milkdown .milkdown-table-block table.children {

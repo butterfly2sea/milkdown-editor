@@ -239,8 +239,15 @@ body.platform-macos {
 }
 
 /* Scrollbar */
+/* Height too: without it horizontal bars (wide tables, code blocks) fall back
+   to the engine's default bar, thicker and differently coloured. */
 ::-webkit-scrollbar {
   width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 ::-webkit-scrollbar-track {
