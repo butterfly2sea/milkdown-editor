@@ -12,6 +12,7 @@ export function showFullscreenSvg(svgEl: SVGElement): () => void {
   `;
 
   const container = document.createElement('div');
+  container.className = 'plantuml-fullscreen';
   container.style.cssText = 'transform-origin: center; transition: none;';
   const clone = svgEl.cloneNode(true) as SVGElement;
   clone.style.maxWidth = '90vw';

@@ -678,3 +678,12 @@
 :root[data-theme="dark"] .frontmatter-card__badge[data-key="verdict"][data-type="keep"],
 :root[data-theme="dark"] .frontmatter-card__badge[data-key="verdict"][data-type="confirmed"] { color: #34d399; }
 :root[data-theme="dark"] .frontmatter-card__warn { color: #fbbf24; }
+
+/* PlantUML diagrams come from the server in its light skin (white canvas,
+   black lines). In dark mode they are inverted, then hue-rotated back so
+   coloured boxes keep roughly their hue — no re-render, works for cached and
+   offline diagrams. Copy as SVG/PNG still copies the original. */
+:root[data-theme="dark"] .plantuml-preview svg,
+:root[data-theme="dark"] .plantuml-fullscreen svg {
+  filter: invert(0.88) hue-rotate(180deg);
+}
