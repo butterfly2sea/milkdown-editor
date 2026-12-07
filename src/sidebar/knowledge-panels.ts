@@ -128,7 +128,7 @@ export class FilterPanel {
     const search = document.createElement('input');
     search.placeholder = i18n.t.facetSearch;
     search.value = this.text;
-    search.style.cssText = 'padding: 4px 6px; font-size: 12px; border: 1px solid var(--border-color, #e8e8e8); border-radius: 4px; background: transparent; color: inherit;';
+    search.style.cssText = 'padding: 4px 6px; font-size: 12px; border: 1px solid var(--border-color, #e8e8e8); border-radius: 4px; background: var(--bg-primary, #fff); color: var(--text-primary, #333);';
     search.addEventListener('input', () => {
       this.text = search.value;
       this.renderResults();
@@ -138,7 +138,7 @@ export class FilterPanel {
       const values = [...counts[key].entries()].sort((a, b) => (key === 'month' ? b[0].localeCompare(a[0]) : b[1] - a[1]));
       if (!values.length) continue;
       const select = document.createElement('select');
-      select.style.cssText = 'font-size: 12px; padding: 2px 4px; background: transparent; color: inherit; border: 1px solid var(--border-color, #e8e8e8); border-radius: 4px;';
+      select.style.cssText = 'font-size: 12px; padding: 2px 4px; background: var(--bg-primary, #fff); color: var(--text-primary, #333); border: 1px solid var(--border-color, #e8e8e8); border-radius: 4px;';
       const all = document.createElement('option');
       all.value = '';
       all.textContent = `${this.label(key)}: ${i18n.t.facetAll}`;
