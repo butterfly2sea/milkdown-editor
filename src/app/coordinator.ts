@@ -733,13 +733,17 @@ export class AppCoordinator {
     return { candidates, docPath };
   });
 
-  const refreshKnowledgeViews = installKnowledgeViews({
+  const knowledgeViews = installKnowledgeViews({
     sidebarTabs,
     fileTree,
     workspaces,
     getCurrentPath: getCurrentFilePath,
     open: (path, anchor) => { void openFile(path, { anchor }); },
+    back: () => { void goBack(); },
+    forward: () => { void goForward(); },
+    onCurrentChange: (listener) => appStore.subscribe('currentFilePath', () => listener()),
   });
+  const refreshKnowledgeViews = knowledgeViews.refresh;
   eventManager.addCleanup(appStore.subscribe('currentFilePath', () => refreshKnowledgeViews()));
 
   const renderWorkspaceTree = (workspace: Workspace) => {
@@ -1472,6 +1476,9 @@ export class AppCoordinator {
         [MenuEvents.WORKSPACE_SETTINGS]: () => { void openWorkspaceSettings(); },
         [MenuEvents.GITEA_HISTORY]: () => { void openGiteaHistory(); },
         [MenuEvents.ANNOTATION]: () => goToAnnotations(),
+        [MenuEvents.WORKSPACE_GRAPH]: () => {
+          if (requireWorkspace()) knowledgeViews.openGraph();
+        },
         [MenuEvents.QUICK_OPEN]: () => { void showQuickOpen(); },
         [MenuEvents.SEARCH_WORKSPACE]: () => { void showWorkspaceSearch(); },
         [MenuEvents.SAVE]: () => saveFile(),

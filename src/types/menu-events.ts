@@ -22,6 +22,7 @@ export const MenuEvents = {
   LANG_ZH: 'menu-lang-zh',
   SETTINGS: 'menu-settings',
   ABOUT: 'menu-about',
+  WORKSPACE_GRAPH: 'menu-workspace-graph',
   ANNOTATION: 'menu-annotation',
   GITEA_HISTORY: 'menu-gitea-history',
   WORKSPACE_SETTINGS: 'menu-workspace-settings',

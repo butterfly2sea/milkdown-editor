@@ -175,6 +175,14 @@ Opening a single file works as before. Opening a **folder** or a **WebDAV direct
 | Topics | A navigation tree built from one Markdown file (default `index.md`): its headings and the links listed under them. A document can appear under many topics; edit the file to reorganise. Right-click any Markdown file → *Use as topic navigation* to pick another one. |
 | Filter | Documents faceted by frontmatter — type, status, verdict and month (`date` / `created` / `updated`) — plus a title filter. |
 | Backlinks | Every document that links to the one on screen, with the line. |
+| Graph | The open document and its neighbours up to 1–3 links away (selectable). Click a node to open it and the graph re-centres on it; `←` / `→` and `Alt+←/→` walk the browsing history back and forth. |
+
+#### Graph
+
+* The *Graph* sidebar tab shows the local graph; **File → Workspace Graph** (`Ctrl+Shift+G`) or the tab's `⤢` button opens the whole workspace.
+* Nodes are coloured by top-level folder and sized by how often they are linked; the open document is drawn in the accent colour with a ring. Hovering lights up a node and its direct links.
+* Drag a node to move it — it stays where you drop it (shown with a thin ring) until double-clicked. Scroll to zoom, drag the background to pan.
+* In the full graph, type to find a document and press Enter to centre on it, toggle unlinked documents, `◎` returns to the open document, `⤢` fits everything, `Esc` closes. Clicking a node opens the document behind the window and keeps the graph open, centred on it.
 
 #### Links that survive reorganising
 
@@ -243,6 +251,7 @@ Then set the default app again with `Cmd+I`.
 | Search in workspace     | `Ctrl+Shift+F`                                    |
 | Go to My Notes          | `Ctrl+Shift+M`                                    |
 | Today's note            | `Ctrl+Shift+D`                                    |
+| Workspace graph         | `Ctrl+Shift+G`                                    |
 
 On macOS, use `Cmd` wherever the table says `Ctrl` and `Option` for `Alt`.
 
