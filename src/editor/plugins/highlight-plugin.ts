@@ -1,8 +1,8 @@
-import { markRule } from '@milkdown/kit/prose';
 import { toggleMark } from '@milkdown/kit/prose/commands';
 import { $command, $inputRule, $markSchema, $remark } from '@milkdown/kit/utils';
 import type { MilkdownPlugin } from '@milkdown/kit/ctx';
 import { findAndReplace } from 'mdast-util-find-and-replace';
+import { anchoredMarkRule, HIGHLIGHT_RULE } from '../anchored-mark-rule';
 
 // `==highlight==` single-color mark.
 //
@@ -85,7 +85,7 @@ export const toggleHighlightCommand = $command(
 // -- Input rule: typing ==text== applies the highlight mark --
 
 export const highlightInputRule = $inputRule((ctx) =>
-  markRule(/(?<![\w:/])==([^=\n]+?)==(?!=)/, highlightSchema.type(ctx)),
+  anchoredMarkRule(HIGHLIGHT_RULE, highlightSchema.type(ctx)),
 );
 
 export const highlightPlugins: MilkdownPlugin[] = [
