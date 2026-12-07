@@ -76,6 +76,8 @@ export class SearchBar {
   private target: SearchTarget = 'wysiwyg';
   private matches: SearchMatch[] = [];
   private currentIndex = -1;
+  /** The document {@link matches} was computed against. */
+  private matchedDoc: unknown = null;
   private visible = false;
   private showReplace = false;
   private regexMode = false;
@@ -314,15 +316,7 @@ export class SearchBar {
     }
     this.setInvalidRegex(false);
 
-    if (this.target === 'source') {
-      const view = this.sourceEditor!.view;
-      this.matches = findMatchesInText(view.state.doc.toString(), query, this.searchOptions);
-    } else {
-      this.crepe!.editor.action((ctx) => {
-        const view = ctx.get(editorViewCtx);
-        this.matches = findMatches(view.state.doc, query, this.searchOptions);
-      });
-    }
+    this.collectMatches(query);
     this.currentIndex = this.matches.length > 0 ? 0 : -1;
     this.updateDecorations();
     this.updateMatchCount();
@@ -331,7 +325,40 @@ export class SearchBar {
     }
   }
 
+  /** Fill {@link matches} from the document as it is now, and remember which
+   *  document that was. */
+  private collectMatches(query: string): void {
+    if (this.target === 'source') {
+      const { doc } = this.sourceEditor!.view.state;
+      this.matches = findMatchesInText(doc.toString(), query, this.searchOptions);
+      this.matchedDoc = doc;
+    } else {
+      this.crepe!.editor.action((ctx) => {
+        const { doc } = ctx.get(editorViewCtx).state;
+        this.matches = findMatches(doc, query, this.searchOptions);
+        this.matchedDoc = doc;
+      });
+    }
+  }
+
+  /** The bar stays open while the user goes on editing, so the positions in
+   *  {@link matches} may describe a document that no longer exists. Replacing
+   *  at them rewrote whatever text had moved into that spot. Both editors keep
+   *  immutable documents, so identity says whether anything changed. */
+  private refreshIfDocumentChanged(): void {
+    if (!this.hasTarget || !this.searchInput.value || this.matchedDoc === null) return;
+    const current = this.target === 'source'
+      ? this.sourceEditor!.view.state.doc
+      : this.crepe!.editor.action((ctx) => ctx.get(editorViewCtx).state.doc);
+    if (current === this.matchedDoc) return;
+    this.collectMatches(this.searchInput.value);
+    this.currentIndex = Math.min(Math.max(this.currentIndex, 0), this.matches.length - 1);
+    this.updateDecorations();
+    this.updateMatchCount();
+  }
+
   private next(): void {
+    this.refreshIfDocumentChanged();
     if (this.matches.length === 0) return;
     this.currentIndex = (this.currentIndex + 1) % this.matches.length;
     this.updateDecorations();
@@ -340,6 +367,7 @@ export class SearchBar {
   }
 
   private prev(): void {
+    this.refreshIfDocumentChanged();
     if (this.matches.length === 0) return;
     this.currentIndex = (this.currentIndex - 1 + this.matches.length) % this.matches.length;
     this.updateDecorations();
@@ -348,6 +376,7 @@ export class SearchBar {
   }
 
   private replaceCurrent(): void {
+    this.refreshIfDocumentChanged();
     if (!this.hasTarget || this.currentIndex < 0 || this.currentIndex >= this.matches.length) return;
     const match = this.matches[this.currentIndex];
     const replacement = this.regexMode
@@ -360,10 +389,12 @@ export class SearchBar {
     } else {
       this.crepe!.editor.action((ctx) => {
         const view = ctx.get(editorViewCtx);
-        const tr = view.state.tr.replaceWith(
-          match.from, match.to,
-          replacement ? view.state.schema.text(replacement) : (view.state.schema as any).topNodeType.createAndFill()!.content
-        );
+        // An empty replacement is a deletion. Inserting "nothing" as a node
+        // used to drop an empty paragraph into the match, splitting the
+        // paragraph or code block around it.
+        const tr = replacement
+          ? view.state.tr.replaceWith(match.from, match.to, view.state.schema.text(replacement))
+          : view.state.tr.delete(match.from, match.to);
         view.dispatch(tr);
       });
     }
@@ -373,6 +404,7 @@ export class SearchBar {
   }
 
   private replaceAllMatches(): void {
+    this.refreshIfDocumentChanged();
     if (!this.hasTarget || this.matches.length === 0) return;
     const rawReplacement = this.replaceInput.value;
     const expand = (m: SearchMatch) =>
