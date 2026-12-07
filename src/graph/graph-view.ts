@@ -42,7 +42,19 @@ function groupColor(group: string): string {
 
 interface Theme { text: string; muted: string; accent: string; link: string; bg: string }
 
-function readTheme(): Theme {
+/** What is actually painted behind `el`: the first ancestor with an opaque
+ *  background. The label halo has to match it exactly, or every glyph gets a
+ *  visible rim (the sidebar is not the page background). */
+function backgroundBehind(el: Element | null, fallback: string): string {
+  for (let node = el; node; node = node.parentElement) {
+    const color = getComputedStyle(node).backgroundColor;
+    const alpha = /rgba?\(([^)]+)\)/.exec(color)?.[1].split(',')[3];
+    if (color && color !== 'transparent' && (alpha === undefined || Number(alpha) > 0)) return color;
+  }
+  return fallback;
+}
+
+function readTheme(el: Element | null = null): Theme {
   const css = getComputedStyle(document.documentElement);
   const v = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
   return {
@@ -50,7 +62,7 @@ function readTheme(): Theme {
     muted: v('--text-muted', '#999'),
     accent: v('--accent', '#0366d6'),
     link: v('--border-color', '#d0d0d0'),
-    bg: v('--bg-primary', '#fff'),
+    bg: backgroundBehind(el, v('--bg-primary', '#fff')),
   };
 }
 
@@ -90,7 +102,7 @@ export class GraphView {
     const resize = new ResizeObserver(() => this.resize());
     resize.observe(this.canvas);
     const theme = new MutationObserver(() => {
-      this.theme = readTheme();
+      this.theme = readTheme(this.canvas);
       this.requestDraw();
     });
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
@@ -208,6 +220,8 @@ export class GraphView {
   private resize(): void {
     const rect = this.canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
+    // Only now is the canvas in the page, with real ancestors to read from.
+    this.theme = readTheme(this.canvas);
     const first = !this.width;
     const dpr = window.devicePixelRatio || 1;
     // Keep what was in the middle in the middle.
@@ -388,16 +402,44 @@ export class GraphView {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     ctx.lineJoin = 'round';
-    for (const node of this.nodes) {
-      const important = node.id === this.focusId || (near?.has(node.id) ?? false);
-      if (!important && !this.options.alwaysLabels && k < 1.1) continue;
-      if (dimmed(node.id)) continue;
-      const sx = (node.x ?? 0) * k + tx;
-      const sy = (node.y ?? 0) * k + ty + node.radius * k + 4;
+    // Labels never overlap: they are placed in order of importance and one
+    // that would collide with a label already placed is left out. Zooming in
+    // makes room, and the omitted ones appear.
+    const rank = (node: SimNode) => (node.id === this.hoverId ? 0 : node.id === this.focusId ? 1 : near?.has(node.id) ? 2 : 3);
+    const candidates = this.nodes
+      .filter((node) => !dimmed(node.id) && (rank(node) < 3 || this.options.alwaysLabels || k >= 1.1))
+      .sort((a, b) => rank(a) - rank(b) || b.inbound - a.inbound);
+    const placed: Array<{ l: number; t: number; r: number; b: number }> = [];
+    const LINE = 15;
+    // Other nodes are obstacles too: a label drawn across a node leaves the
+    // halo's rim visible on the node.
+    const discs = this.nodes.map((n) => ({
+      id: n.id,
+      x: (n.x ?? 0) * k + tx,
+      y: (n.y ?? 0) * k + ty,
+      r: n.radius * k + 1,
+    }));
+    const hitsDisc = (box: { l: number; t: number; r: number; b: number }, own: string) => discs.some((d) =>
+      d.id !== own
+      && Math.hypot(Math.max(box.l, Math.min(d.x, box.r)) - d.x, Math.max(box.t, Math.min(d.y, box.b)) - d.y) < d.r);
+    for (const node of candidates) {
+      // Whole pixels: text at half-pixel offsets is smeared over two rows.
+      const sx = Math.round((node.x ?? 0) * k + tx);
+      const sy = Math.round((node.y ?? 0) * k + ty + node.radius * k + 4);
       if (sx < -100 || sx > this.width + 100 || sy < -20 || sy > this.height + 20) continue;
       const label = node.title.length > 24 ? `${node.title.slice(0, 23)}…` : node.title;
+      const half = ctx.measureText(label).width / 2 + 3;
+      const box = { l: sx - half, t: sy - 1, r: sx + half, b: sy + LINE };
+      if (placed.some((p) => box.l < p.r && box.r > p.l && box.t < p.b && box.b > p.t)) continue;
+      // The open document and the hovered node always keep their label.
+      if (rank(node) > 1 && hitsDisc(box, node.id)) continue;
+      placed.push(box);
+      const important = rank(node) < 3;
       ctx.globalAlpha = 1;
-      ctx.lineWidth = 3;
+      // The halo is the colour behind the canvas: invisible on empty space,
+      // it only shows where it wipes out an edge running through the text.
+      ctx.lineWidth = 2.5;
+      ctx.miterLimit = 2;
       ctx.strokeStyle = theme.bg;
       ctx.strokeText(label, sx, sy);
       ctx.fillStyle = important ? theme.text : theme.muted;

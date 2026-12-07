@@ -1000,12 +1000,23 @@ export class AppCoordinator {
 
   // -- Theme --
 
+  /** Pass the theme on to the window's title bar and menu bar, which the OS
+   *  draws and the page's CSS cannot reach. */
+  const syncWindowTheme = () => {
+    if (!inTauri) return;
+    const theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    import('@tauri-apps/api/core')
+      .then(({ invoke }) => invoke('set_window_theme', { theme }))
+      .catch((err) => console.warn('[theme] window theme not applied:', err));
+  };
+
   const toggleTheme = () => {
     const html = document.documentElement;
     const current = html.getAttribute('data-theme');
     html.setAttribute('data-theme', current === 'dark' ? 'light' : 'dark');
     localStorage.setItem('theme', html.getAttribute('data-theme')!);
     statusBar.updateThemeIcon();
+    syncWindowTheme();
   };
 
   const savedTheme = localStorage.getItem('theme');
@@ -1015,6 +1026,7 @@ export class AppCoordinator {
     document.documentElement.setAttribute('data-theme', 'dark');
   }
   statusBar.updateThemeIcon();
+  syncWindowTheme();
 
   // -- Search bar --
   const searchBar = new SearchBar(root);

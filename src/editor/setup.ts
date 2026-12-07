@@ -27,6 +27,7 @@ import { createLinkClickPlugin } from './plugins/link-click';
 import { createLinkCompletionPlugin } from './link-completion';
 import { createVideoPlugin } from './plugins/video-embed';
 import { createPasteUrlTitlePlugin } from './plugins/paste-url-title';
+import { createTableOverflowPlugin } from './plugins/table-overflow';
 import type { ImageStorageMode } from './image-storage';
 import { markCodeBlockCopied, trackCodeBlockCopyClicks } from './code-block-copy';
 
@@ -134,6 +135,7 @@ export async function createEditor(
   crepe.editor.use($prose(() => createLinkCompletionPlugin()));
   crepe.editor.use($prose(() => createVideoPlugin(getCurrentFilePath)));
   crepe.editor.use($prose(() => createPasteUrlTitlePlugin()));
+  crepe.editor.use($prose(() => createTableOverflowPlugin()));
   crepe.editor.use($prose(() => createImagePasteDropPlugin(
     getCurrentFilePath,
     getImageStorageMode,

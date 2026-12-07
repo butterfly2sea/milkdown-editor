@@ -290,7 +290,6 @@ export interface Locale {
   facetSearch: string;
   facetCount: string;
   backlinksNoDocument: string;
-  backlinksCount: string;
   fileReloadedExternal: string;
 
   // Workspace actions
@@ -322,6 +321,7 @@ export interface Locale {
   graphLocateCurrent: string;
   graphFit: string;
   menuWorkspaceGraph: string;
+  backlinksSummary: string;
 }
 
 export const en: Locale = {
@@ -560,7 +560,6 @@ export const en: Locale = {
   facetSearch: 'Filter by title…',
   facetCount: '{n} document(s)',
   backlinksNoDocument: 'Open a document of this workspace to see what links to it.',
-  backlinksCount: '{n} document link(s) here',
   fileReloadedExternal: 'Reloaded: the file was changed outside the editor',
   workspaceSettingsTitle: 'Workspace settings — {name}',
   workspaceSettingsTopicNav: 'Topic navigation document (relative to the root)',
@@ -588,6 +587,7 @@ export const en: Locale = {
   graphLocateCurrent: 'Centre on the current document',
   graphFit: 'Fit the whole graph',
   menuWorkspaceGraph: 'Workspace Graph',
+  backlinksSummary: '{docs} document(s) link here, {n} place(s) in all',
 };
 
 export const zh: Locale = {
@@ -826,7 +826,6 @@ export const zh: Locale = {
   facetSearch: '按标题过滤…',
   facetCount: '{n} 篇文档',
   backlinksNoDocument: '打开本工作区中的文档后，这里显示哪些文档链接到了它。',
-  backlinksCount: '有 {n} 处链接指向此文档',
   fileReloadedExternal: '文件在外部被修改，已重新载入',
   workspaceSettingsTitle: '工作区设置 — {name}',
   workspaceSettingsTopicNav: '主题导航文档（相对根目录）',
@@ -854,6 +853,7 @@ export const zh: Locale = {
   graphLocateCurrent: '定位到当前文档',
   graphFit: '适应窗口显示全部',
   menuWorkspaceGraph: '工作区图谱',
+  backlinksSummary: '共 {docs} 篇文档链接到此处，计 {n} 处',
 };
 
 export const locales: Record<string, Locale> = { en, zh };

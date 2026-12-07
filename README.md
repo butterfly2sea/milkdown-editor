@@ -174,7 +174,7 @@ Opening a single file works as before. Opening a **folder** or a **WebDAV direct
 | Files | The folder tree. Right-click for new file/folder, rename, move to…, copy to…, delete; drag entries onto folders to move them. |
 | Topics | A navigation tree built from one Markdown file (default `index.md`): its headings and the links listed under them. A document can appear under many topics; edit the file to reorganise. Right-click any Markdown file → *Use as topic navigation* to pick another one. |
 | Filter | Documents faceted by frontmatter — type, status, verdict and month (`date` / `created` / `updated`) — plus a title filter. |
-| Backlinks | Every document that links to the one on screen, with the line. |
+| Backlinks | Documents linking to the one on screen, grouped per document with a count; expand one to see each linking line. |
 | Graph | The open document and its neighbours up to 1–3 links away (selectable). Click a node to open it and the graph re-centres on it; `←` / `→` and `Alt+←/→` walk the browsing history back and forth. |
 
 #### Graph

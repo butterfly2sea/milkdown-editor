@@ -55,6 +55,16 @@
 .milkdown .milkdown-table-block .table-wrapper {
   max-width: 100%;
   overflow-x: auto;
+  /* Only sideways: `auto` on one axis turns the other into `auto` too, and
+     the horizontal bar's own height then sprouts a second, vertical one. */
+  overflow-y: hidden;
+}
+
+/* A wide table gets room for its scrollbar below the last row. The attribute
+   is set by `table-overflow.ts`; flipping it also makes WebKit lay out the
+   blocks below again, which it otherwise skips when the bar appears. */
+.milkdown .milkdown-table-block .table-wrapper[data-hscroll="true"] {
+  padding-bottom: 6px;
 }
 
 .milkdown .milkdown-table-block table.children {
@@ -625,4 +635,55 @@
   color: var(--accent, #0366d6);
   cursor: pointer;
   text-decoration: underline dotted;
+}
+
+/* Crepe's components (code-block language picker, slash menu, block menu,
+   selection toolbar, link tooltip, image upload, table controls) are coloured
+   only through these variables. The bundled theme is the light one, so in
+   dark mode every one of them has to be given its dark value here — patching
+   components one by one is what let the language picker stay light. */
+:root[data-theme="dark"] .milkdown {
+  --crepe-color-background: var(--bg-primary);
+  --crepe-color-on-background: var(--text-primary);
+  --crepe-color-surface: var(--bg-elevated);
+  --crepe-color-surface-low: var(--bg-secondary);
+  --crepe-color-on-surface: var(--text-primary);
+  --crepe-color-on-surface-variant: #a9a9a9;
+  --crepe-color-outline: #757575;
+  --crepe-color-primary: #c8c8c8;
+  --crepe-color-secondary: #4d4d4d;
+  --crepe-color-on-secondary: #e0e0e0;
+  --crepe-color-inverse: #e5e5e5;
+  --crepe-color-on-inverse: #2a2a2a;
+  --crepe-color-inline-code: #ff7b72;
+  --crepe-color-error: #ff7b72;
+  --crepe-color-hover: #3a3a3a;
+  --crepe-color-selected: #444444;
+  --crepe-color-inline-area: #333333;
+  --crepe-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.5), 0 1px 3px 1px rgba(0, 0, 0, 0.3);
+  --crepe-shadow-2: 0 1px 2px rgba(0, 0, 0, 0.5), 0 2px 6px 2px rgba(0, 0, 0, 0.35);
+}
+
+/* The badges' light-mode text colours are dark tints that vanish on a dark
+   background; use the light tints of the same hues. */
+:root[data-theme="dark"] .frontmatter-card__badge[data-type="user"] { color: #a5b4fc; }
+:root[data-theme="dark"] .frontmatter-card__badge[data-type="feedback"] { color: #fbbf24; }
+:root[data-theme="dark"] .frontmatter-card__badge[data-type="project"] { color: #34d399; }
+:root[data-theme="dark"] .frontmatter-card__badge[data-type="reference"] { color: #c4b5fd; }
+:root[data-theme="dark"] .frontmatter-card__badge[data-key="status"] { color: #93c5fd; }
+:root[data-theme="dark"] .frontmatter-card__badge[data-key="verdict"] { color: #f9a8d4; }
+:root[data-theme="dark"] .frontmatter-card__badge[data-key="confidence"] { color: #cbd5e1; }
+:root[data-theme="dark"] .frontmatter-card__badge[data-key="status"][data-type="done"],
+:root[data-theme="dark"] .frontmatter-card__badge[data-key="status"][data-type="published"],
+:root[data-theme="dark"] .frontmatter-card__badge[data-key="verdict"][data-type="keep"],
+:root[data-theme="dark"] .frontmatter-card__badge[data-key="verdict"][data-type="confirmed"] { color: #34d399; }
+:root[data-theme="dark"] .frontmatter-card__warn { color: #fbbf24; }
+
+/* PlantUML diagrams come from the server in its light skin (white canvas,
+   black lines). In dark mode they are inverted, then hue-rotated back so
+   coloured boxes keep roughly their hue — no re-render, works for cached and
+   offline diagrams. Copy as SVG/PNG still copies the original. */
+:root[data-theme="dark"] .plantuml-preview svg,
+:root[data-theme="dark"] .plantuml-fullscreen svg {
+  filter: invert(0.88) hue-rotate(180deg);
 }

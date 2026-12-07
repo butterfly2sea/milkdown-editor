@@ -239,8 +239,15 @@ body.platform-macos {
 }
 
 /* Scrollbar */
+/* Height too: without it horizontal bars (wide tables, code blocks) fall back
+   to the engine's default bar, thicker and differently coloured. */
 ::-webkit-scrollbar {
   width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 ::-webkit-scrollbar-track {
@@ -281,4 +288,20 @@ body.platform-macos {
   color: var(--accent, #0366d6);
   box-shadow: var(--shadow-md);
   font-weight: 500;
+}
+
+/* Native controls (select popups, scrollbars, date pickers) are drawn by the
+   webview, which only follows the page's declared colour scheme. */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+/* The same accent on every platform for selections, focus rings and native
+   checkboxes, instead of each OS theme's own (Ubuntu's is orange). */
+:root { accent-color: var(--accent); }
+::selection { background: rgba(var(--accent-rgb), 0.35); }
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
 }

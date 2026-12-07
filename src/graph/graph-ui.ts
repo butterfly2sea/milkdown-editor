@@ -53,9 +53,13 @@ export class GraphPanel {
   private visible = false;
   private dirty = true;
 
-  constructor(el: HTMLElement, private host: GraphHost, openGlobal: () => void) {
-    el.style.display = 'flex';
-    el.style.flexDirection = 'column';
+  constructor(panel: HTMLElement, private host: GraphHost, openGlobal: () => void) {
+    // The sidebar shows and hides its panels by switching `display`, so the
+    // flex column lives on an inner element that fills the panel.
+    const el = document.createElement('div');
+    el.style.cssText = 'display: flex; flex-direction: column; height: 100%; overflow: hidden;';
+    panel.style.overflow = 'hidden';
+    panel.appendChild(el);
     const bar = document.createElement('div');
     bar.style.cssText = 'display: flex; gap: 4px; align-items: center; padding: 6px 8px; flex-shrink: 0; border-bottom: 1px solid var(--border-color, #e8e8e8);';
     const depth = document.createElement('select');
@@ -84,7 +88,6 @@ export class GraphPanel {
     const canvasBox = document.createElement('div');
     canvasBox.style.cssText = 'flex: 1; min-height: 0; position: relative;';
     el.append(bar, this.message, canvasBox);
-    el.style.overflow = 'hidden';
     this.view = new GraphView(canvasBox, { onOpen: (id) => host.open(id) });
   }
 

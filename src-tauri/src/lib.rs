@@ -281,6 +281,19 @@ fn default_labels() -> MenuLabels {
     }
 }
 
+/// The title bar and menu bar are drawn by the OS, not the page, so switching
+/// the editor's theme has to be passed on: macOS and Windows change the
+/// window's appearance, Linux asks GTK for its dark variant.
+#[tauri::command]
+fn set_window_theme(window: tauri::WebviewWindow, theme: String) -> Result<(), String> {
+    let theme = match theme.as_str() {
+        "dark" => Some(tauri::Theme::Dark),
+        "light" => Some(tauri::Theme::Light),
+        _ => None,
+    };
+    window.set_theme(theme).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn open_url(url: String) -> Result<(), String> {
     // Detached, not `open::that`: that variant waits for the child to exit, and
@@ -428,6 +441,7 @@ pub fn run() {
         .plugin(tauri_plugin_http::init())
         .invoke_handler(tauri::generate_handler![
             update_menu,
+            set_window_theme,
             open_url,
             take_pending_file,
             doc_registry::claim_document,

@@ -128,7 +128,7 @@ export class FilterPanel {
     const search = document.createElement('input');
     search.placeholder = i18n.t.facetSearch;
     search.value = this.text;
-    search.style.cssText = 'padding: 4px 6px; font-size: 12px; border: 1px solid var(--border-color, #e8e8e8); border-radius: 4px; background: transparent; color: inherit;';
+    search.style.cssText = 'padding: 4px 6px; font-size: 12px; border: 1px solid var(--border-color, #e8e8e8); border-radius: 4px; background: var(--bg-primary, #fff); color: var(--text-primary, #333);';
     search.addEventListener('input', () => {
       this.text = search.value;
       this.renderResults();
@@ -138,7 +138,7 @@ export class FilterPanel {
       const values = [...counts[key].entries()].sort((a, b) => (key === 'month' ? b[0].localeCompare(a[0]) : b[1] - a[1]));
       if (!values.length) continue;
       const select = document.createElement('select');
-      select.style.cssText = 'font-size: 12px; padding: 2px 4px; background: transparent; color: inherit; border: 1px solid var(--border-color, #e8e8e8); border-radius: 4px;';
+      select.style.cssText = 'font-size: 12px; padding: 2px 4px; background: var(--bg-primary, #fff); color: var(--text-primary, #333); border: 1px solid var(--border-color, #e8e8e8); border-radius: 4px;';
       const all = document.createElement('option');
       all.value = '';
       all.textContent = `${this.label(key)}: ${i18n.t.facetAll}`;
@@ -172,17 +172,73 @@ export class FilterPanel {
 }
 
 export class BacklinksPanel {
+  /** Sources the user folded, kept across re-renders. */
+  private collapsed = new Set<string>();
+
   constructor(private el: HTMLElement, private open: OpenTarget, private relative: (path: string) => string) {}
 
+  /** One row per linking document, with each place it links from beneath it. */
   render(entries: Array<{ source: DocEntry; line: number; text: string }> | null): void {
     this.el.replaceChildren();
     if (entries === null) {
       message(this.el, i18n.t.backlinksNoDocument);
       return;
     }
-    message(this.el, i18n.t.backlinksCount.replace('{n}', String(entries.length)));
-    for (const entry of entries) {
-      this.el.appendChild(docRow(entry.source, `${this.relative(entry.source.path)}:${entry.line} — ${entry.text}`, this.open));
+    const groups = new Map<string, { source: DocEntry; refs: Array<{ line: number; text: string }> }>();
+    for (const { source, line, text } of entries) {
+      const group = groups.get(source.path) ?? { source, refs: [] };
+      group.refs.push({ line, text });
+      groups.set(source.path, group);
+    }
+    message(this.el, i18n.t.backlinksSummary
+      .replace('{docs}', String(groups.size))
+      .replace('{n}', String(entries.length)));
+
+    for (const { source, refs } of groups.values()) {
+      const open = !this.collapsed.has(source.path);
+      const head = document.createElement('div');
+      head.style.cssText = `${ROW} display: flex; align-items: baseline; gap: 6px; padding: 4px 12px;`;
+      head.title = source.path;
+      const arrow = document.createElement('span');
+      arrow.textContent = open ? '▾' : '▸';
+      arrow.style.cssText = 'font-size: 10px; width: 10px; flex-shrink: 0; color: var(--text-muted, #999);';
+      const text = document.createElement('div');
+      text.style.cssText = 'min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px;';
+      const title = document.createElement('span');
+      title.textContent = source.title;
+      title.style.cssText = 'overflow: hidden; text-overflow: ellipsis;';
+      const path = document.createElement('span');
+      path.textContent = this.relative(source.path);
+      path.style.cssText = 'font-size: 11px; color: var(--text-muted, #999); overflow: hidden; text-overflow: ellipsis;';
+      text.append(title, path);
+      const count = document.createElement('span');
+      count.textContent = String(refs.length);
+      count.style.cssText = 'font-size: 11px; color: var(--text-muted, #999); flex-shrink: 0;';
+      head.append(arrow, text, count);
+      hover(head);
+
+      const list = document.createElement('div');
+      list.style.display = open ? 'block' : 'none';
+      for (const ref of refs) {
+        const row = document.createElement('div');
+        row.style.cssText = `${ROW} padding: 2px 12px 2px 30px; font-size: 12px; color: var(--text-secondary, #666);`;
+        row.textContent = `${ref.line}  ${ref.text}`;
+        row.title = ref.text;
+        row.addEventListener('click', () => this.open(source.path));
+        hover(row);
+        list.appendChild(row);
+      }
+
+      arrow.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const nowOpen = list.style.display === 'none';
+        list.style.display = nowOpen ? 'block' : 'none';
+        arrow.textContent = nowOpen ? '▾' : '▸';
+        if (nowOpen) this.collapsed.delete(source.path);
+        else this.collapsed.add(source.path);
+      });
+      head.addEventListener('click', () => this.open(source.path));
+      this.el.append(head, list);
     }
   }
 }
