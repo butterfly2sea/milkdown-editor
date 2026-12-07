@@ -1,12 +1,13 @@
 import { i18n, type Locale } from '../i18n';
 
-export type SidebarTab = 'files' | 'topics' | 'filter' | 'backlinks' | 'toc' | 'remote';
+export type SidebarTab = 'files' | 'topics' | 'filter' | 'backlinks' | 'graph' | 'toc' | 'remote';
 
 const TABS: Array<{ id: SidebarTab; label: (t: Locale) => string }> = [
   { id: 'files', label: (t) => t.tabFiles },
   { id: 'topics', label: (t) => t.tabTopics },
   { id: 'filter', label: (t) => t.tabFilter },
   { id: 'backlinks', label: (t) => t.tabBacklinks },
+  { id: 'graph', label: (t) => t.tabGraph },
   { id: 'toc', label: (t) => t.tabOutline },
   { id: 'remote', label: (t) => t.tabRemote },
 ];
@@ -16,6 +17,7 @@ export class SidebarTabs {
   private panels = new Map<SidebarTab, HTMLElement>();
   private activeTab: SidebarTab = 'toc';
   public onTabChange?: (tab: SidebarTab) => void;
+  private tabListeners: Array<(tab: SidebarTab) => void> = [];
 
   constructor(sidebarEl: HTMLElement) {
     const tabBar = document.createElement('div');
@@ -49,7 +51,7 @@ export class SidebarTabs {
     for (const panel of this.panels.values()) sidebarEl.appendChild(panel);
 
     // Workspace-only views stay hidden until a workspace is open.
-    for (const tab of ['topics', 'filter', 'backlinks'] as const) this.setTabVisible(tab, false);
+    for (const tab of ['topics', 'filter', 'backlinks', 'graph'] as const) this.setTabVisible(tab, false);
     this.setActiveTab('toc');
 
     i18n.onChange(() => {
@@ -82,6 +84,12 @@ export class SidebarTabs {
       btn.style.color = active ? 'var(--accent, #0366d6)' : 'var(--text-muted, #999)';
     }
     this.onTabChange?.(tab);
+    for (const listener of this.tabListeners) listener(tab);
+  }
+
+  /** For views that only need to know, alongside the main handler. */
+  addTabListener(listener: (tab: SidebarTab) => void): void {
+    this.tabListeners.push(listener);
   }
 
   getActiveTab(): SidebarTab {

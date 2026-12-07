@@ -33,6 +33,7 @@ const MENU_LANG_EN: &str = "menu-lang-en";
 const MENU_LANG_ZH: &str = "menu-lang-zh";
 const MENU_SETTINGS: &str = "menu-settings";
 const MENU_ABOUT: &str = "menu-about";
+const MENU_WORKSPACE_GRAPH: &str = "menu-workspace-graph";
 const MENU_ANNOTATION: &str = "menu-annotation";
 const MENU_GITEA_HISTORY: &str = "menu-gitea-history";
 const MENU_WORKSPACE_SETTINGS: &str = "menu-workspace-settings";
@@ -72,6 +73,7 @@ struct MenuLabels {
     menu_image_url: String,
     menu_sync_file: String,
     menu_mark_sync: String,
+    menu_workspace_graph: String,
     menu_annotation: String,
     menu_gitea_history: String,
     menu_workspace_settings: String,
@@ -117,6 +119,7 @@ fn build_menu_with_labels(
         file_menu = file_menu
             .separator()
             .item(&MenuItemBuilder::with_id("quick-open", &labels.menu_quick_open).accelerator("CmdOrCtrl+P").build(app)?)
+            .item(&MenuItemBuilder::with_id("workspace-graph", &labels.menu_workspace_graph).accelerator("CmdOrCtrl+Shift+G").build(app)?)
             .item(&MenuItemBuilder::with_id("daily-note", &labels.menu_daily_note).accelerator("CmdOrCtrl+Shift+D").build(app)?)
             .item(&MenuItemBuilder::with_id("save-workspace-file", &labels.menu_save_workspace_file).build(app)?)
             .item(&MenuItemBuilder::with_id("workspace-settings", &labels.menu_workspace_settings).build(app)?);
@@ -265,6 +268,7 @@ fn default_labels() -> MenuLabels {
         menu_image_url: "Online URLs".into(),
         menu_sync_file: "Sync Current File".into(),
         menu_mark_sync: "Mark for Sync".into(),
+        menu_workspace_graph: "Workspace Graph".into(),
         menu_annotation: "Go to My Notes".into(),
         menu_gitea_history: "View History in Gitea".into(),
         menu_workspace_settings: "Workspace Settings...".into(),
@@ -378,6 +382,7 @@ fn menu_event_name(id: &str) -> Option<&'static str> {
         "lang-zh" => Some(MENU_LANG_ZH),
         "settings" => Some(MENU_SETTINGS),
         "about" => Some(MENU_ABOUT),
+        "workspace-graph" => Some(MENU_WORKSPACE_GRAPH),
         "annotation" => Some(MENU_ANNOTATION),
         "gitea-history" => Some(MENU_GITEA_HISTORY),
         "workspace-settings" => Some(MENU_WORKSPACE_SETTINGS),

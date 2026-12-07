@@ -310,6 +310,18 @@ export interface Locale {
   menuAnnotation: string;
   webdavPasswordUnchanged: string;
   remoteWorkspaceBrowseServer: string;
+
+  // Graph
+  tabGraph: string;
+  graphDepth: string;
+  graphOpenGlobal: string;
+  graphNoDocument: string;
+  graphTitle: string;
+  graphSearch: string;
+  graphShowOrphans: string;
+  graphLocateCurrent: string;
+  graphFit: string;
+  menuWorkspaceGraph: string;
 }
 
 export const en: Locale = {
@@ -566,6 +578,16 @@ export const en: Locale = {
   menuAnnotation: 'Go to My Notes',
   webdavPasswordUnchanged: 'Saved — leave empty to keep it',
   remoteWorkspaceBrowseServer: 'choose a folder',
+  tabGraph: 'Graph',
+  graphDepth: '{n} hop(s)',
+  graphOpenGlobal: 'Open the whole workspace graph',
+  graphNoDocument: 'Open a document of this workspace to see its links as a graph.',
+  graphTitle: 'Graph — {name}',
+  graphSearch: 'Find a document, then Enter…',
+  graphShowOrphans: 'Show unlinked documents',
+  graphLocateCurrent: 'Centre on the current document',
+  graphFit: 'Fit the whole graph',
+  menuWorkspaceGraph: 'Workspace Graph',
 };
 
 export const zh: Locale = {
@@ -822,6 +844,16 @@ export const zh: Locale = {
   menuAnnotation: '跳到我的批注',
   webdavPasswordUnchanged: '已保存，留空则不修改',
   remoteWorkspaceBrowseServer: '选择目录',
+  tabGraph: '图谱',
+  graphDepth: '{n} 层',
+  graphOpenGlobal: '打开整个工作区的图谱',
+  graphNoDocument: '打开本工作区中的文档后，这里以图谱显示它的链接关系。',
+  graphTitle: '图谱 — {name}',
+  graphSearch: '查找文档，回车定位…',
+  graphShowOrphans: '显示无链接的文档',
+  graphLocateCurrent: '定位到当前文档',
+  graphFit: '适应窗口显示全部',
+  menuWorkspaceGraph: '工作区图谱',
 };
 
 export const locales: Record<string, Locale> = { en, zh };

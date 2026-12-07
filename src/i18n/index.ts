@@ -116,6 +116,7 @@ class I18n {
           menuFindReplace: this._locale.menuFindReplace,
           menuSyncFile: this._locale.menuSyncFile,
           menuMarkSync: this._locale.menuMarkSync,
+          menuWorkspaceGraph: this._locale.menuWorkspaceGraph,
           menuAnnotation: this._locale.menuAnnotation,
           menuGiteaHistory: this._locale.menuGiteaHistory,
           menuWorkspaceSettings: this._locale.menuWorkspaceSettings,

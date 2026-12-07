@@ -3,6 +3,7 @@
 
 import { i18n } from '../i18n';
 import { BacklinksPanel, FilterPanel, TopicsPanel } from '../sidebar/knowledge-panels';
+import { GraphPanel, showGlobalGraph, type GraphHost } from '../graph/graph-ui';
 import type { FileTree } from '../sidebar/file-tree';
 import type { SidebarTabs } from '../sidebar/sidebar-tabs';
 import { baseName, joinPath } from '../storage/paths';
@@ -17,22 +18,40 @@ export interface KnowledgeViewsHost {
   workspaces: WorkspaceController;
   getCurrentPath(): string | null;
   open(path: string, anchor?: string | null): void;
+  back(): void;
+  forward(): void;
+  /** Subscribe to the open document changing; returns the unsubscribe. */
+  onCurrentChange(listener: () => void): () => void;
 }
 
-/** @returns a function to call whenever the workspace, its index or the open
- *  document changed. */
-export function installKnowledgeViews(host: KnowledgeViewsHost): () => void {
+export interface KnowledgeViews {
+  /** Call whenever the workspace, its index or the open document changed. */
+  refresh(): void;
+  openGraph(): void;
+}
+
+export function installKnowledgeViews(host: KnowledgeViewsHost): KnowledgeViews {
   const { sidebarTabs, workspaces } = host;
   const relative = (path: string) => workspaces.current?.index.relative(path) ?? path;
   const topics = new TopicsPanel(sidebarTabs.panel('topics'), host.open);
   const filter = new FilterPanel(sidebarTabs.panel('filter'), host.open, relative);
   const backlinks = new BacklinksPanel(sidebarTabs.panel('backlinks'), host.open, relative);
+  const graphHost: GraphHost = {
+    workspace: () => workspaces.current,
+    currentPath: host.getCurrentPath,
+    open: (path) => host.open(path),
+    back: host.back,
+    forward: host.forward,
+  };
+  const openGraph = () => showGlobalGraph(graphHost, host.onCurrentChange);
+  const graph = new GraphPanel(sidebarTabs.panel('graph'), graphHost, openGraph);
+  sidebarTabs.addTabListener((tab) => graph.setVisible(tab === 'graph'));
 
   let scheduled = false;
   const render = () => {
     scheduled = false;
     const workspace = workspaces.current;
-    for (const tab of ['topics', 'filter', 'backlinks'] as const) sidebarTabs.setTabVisible(tab, !!workspace);
+    for (const tab of ['topics', 'filter', 'backlinks', 'graph'] as const) sidebarTabs.setTabVisible(tab, !!workspace);
     if (!workspace) return;
 
     const navRel = getWorkspaceSettings(workspace.descriptor).topicNav ?? DEFAULT_TOPIC_NAV;
@@ -44,6 +63,7 @@ export function installKnowledgeViews(host: KnowledgeViewsHost): () => void {
 
     const current = host.getCurrentPath();
     backlinks.render(current && workspace.contains(current) ? workspace.index.backlinks(current) : null);
+    graph.refresh();
   };
 
   const previousExtra = host.fileTree.extraMenuItems;
@@ -63,10 +83,13 @@ export function installKnowledgeViews(host: KnowledgeViewsHost): () => void {
 
   i18n.onChange(() => render());
 
-  // Index updates arrive in bursts (one per changed file); draw once per frame.
-  return () => {
-    if (scheduled) return;
-    scheduled = true;
-    requestAnimationFrame(render);
+  return {
+    // Index updates arrive in bursts (one per changed file); draw once per frame.
+    refresh: () => {
+      if (scheduled) return;
+      scheduled = true;
+      requestAnimationFrame(render);
+    },
+    openGraph,
   };
 }
