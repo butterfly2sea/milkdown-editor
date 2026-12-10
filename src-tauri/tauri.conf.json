@@ -26,6 +26,7 @@
         "minWidth": 600,
         "minHeight": 400,
         "decorations": true,
+        "visible": false,
         "resizable": true,
         "fullscreen": false
       }
