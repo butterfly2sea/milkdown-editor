@@ -86,8 +86,8 @@ If the file or the heading does not exist, a notice appears and nothing moves.
 Every document switch — a link jump, a click in the file tree, `Ctrl+O` — is remembered, so you can retrace your steps and land back at the scroll position you left:
 
 * `Alt+←` / `Alt+→`, or the mouse's back / forward side buttons.
-* **Go → Back / Forward** in the menu, greyed out while there is nowhere to go.
-* On macOS, also the `←` / `→` buttons at the left of the title bar, which appear once there is somewhere to go back to. Windows and Linux keep the system title bar, which shows the file name and the unsaved marker (`●`).
+* Windows and Linux: **← Back** / **Forward →** at the right end of the menu bar, greyed out while there is nowhere to go.
+* macOS: the `←` / `→` buttons at the left of the title bar, which appear once there is somewhere to go back to, and **Go → Back / Forward** in the menu. Windows and Linux keep the system title bar, which shows the file name and the unsaved marker (`●`).
 
 ### Find & Replace
 

@@ -247,6 +247,8 @@ export interface Locale {
   // Menu
   menuOpenRemoteWorkspace: string;
   menuGo: string;
+  menuNavBack: string;
+  menuNavForward: string;
   menuOpenRecent: string;
   menuSaveWorkspaceFile: string;
 
@@ -535,6 +537,8 @@ export const en: Locale = {
   remoteWorkspaceOpenFailed: 'Could not open the remote workspace',
   menuOpenRemoteWorkspace: 'Open Remote Workspace...',
   menuGo: 'Go',
+  menuNavBack: '← Back',
+  menuNavForward: 'Forward →',
   menuOpenRecent: 'Open Recent...',
   menuSaveWorkspaceFile: 'Save Workspace File...',
   recentEmpty: 'Nothing opened recently',
@@ -811,6 +815,8 @@ export const zh: Locale = {
   remoteWorkspaceOpenFailed: '无法打开远程工作区',
   menuOpenRemoteWorkspace: '打开远程工作区…',
   menuGo: '前往',
+  menuNavBack: '← 后退',
+  menuNavForward: '前进 →',
   menuOpenRecent: '最近打开…',
   menuSaveWorkspaceFile: '保存工作区文件…',
   recentEmpty: '暂无最近打开的项目',

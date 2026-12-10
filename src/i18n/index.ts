@@ -1,5 +1,4 @@
 import { en, locales, type Locale } from './locales';
-import { withShortcut } from '../utils/shortcut-label';
 
 export type { Locale };
 
@@ -133,8 +132,8 @@ class I18n {
           menuOpenRecent: this._locale.menuOpenRecent,
           menuOpenRemoteWorkspace: this._locale.menuOpenRemoteWorkspace,
           menuGo: this._locale.menuGo,
-          menuNavBack: withShortcut(this._locale.navBack, 'Alt+←'),
-          menuNavForward: withShortcut(this._locale.navForward, 'Alt+→'),
+          menuNavBack: this._locale.menuNavBack,
+          menuNavForward: this._locale.menuNavForward,
         },
       }).then(() => {
         console.log('[i18n] native menu updated successfully');
