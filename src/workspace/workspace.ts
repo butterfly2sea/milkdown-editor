@@ -49,7 +49,10 @@ export class Workspace {
    *  Markdown somewhere below it, or nothing at all (a folder just created). */
   tree(): FileTreeNode {
     const root: FileTreeNode = { name: this.name, path: this.rootPath, isDir: true, children: [] };
-    const nodes = new Map<string, FileTreeNode>([[this.rootPath, root]]);
+    // A storage's own root keeps its slash (`mdws://id/`, `/`); the parent
+    // computed from a child path below it does not.
+    const rootKey = this.rootPath.replace(/\/+$/, '');
+    const nodes = new Map<string, FileTreeNode>([[rootKey, root]]);
     const entries = [...this.index.files.values()].sort((a, b) => a.path.length - b.path.length);
     const parentOf = (path: string) => path.slice(0, path.lastIndexOf('/'));
     const hasContent = new Set<string>();
@@ -59,7 +62,7 @@ export class Workspace {
       let dir = parentOf(entry.path);
       hasContent.add(dir);
       if (!entry.isDir && isMarkdownName(entry.name)) {
-        while (dir.length >= this.rootPath.length) {
+        while (dir.length >= rootKey.length) {
           hasMarkdown.add(dir);
           dir = parentOf(dir);
         }
