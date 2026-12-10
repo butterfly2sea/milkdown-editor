@@ -2,7 +2,7 @@ import { toggleMark } from '@milkdown/kit/prose/commands';
 import { $command, $inputRule, $markSchema, $remark } from '@milkdown/kit/utils';
 import type { MilkdownPlugin } from '@milkdown/kit/ctx';
 import { findAndReplace } from 'mdast-util-find-and-replace';
-import { anchoredMarkRule, HIGHLIGHT_RULE } from '../anchored-mark-rule';
+import { anchoredMarkRule, HIGHLIGHT_RULE, HIGHLIGHT_SOURCE } from '../anchored-mark-rule';
 
 // `==highlight==` single-color mark.
 //
@@ -41,7 +41,7 @@ export const remarkHighlight = $remark('remarkHighlight', () => {
     return (tree: any) => {
       findAndReplace(tree, [
         [
-          /==(?=\S)([\s\S]*?\S)==/g,
+          HIGHLIGHT_SOURCE,
           // `highlight` is a custom (non-standard) mdast node, so cast past the
           // built-in PhrasingContent typing.
           ((_full: string, inner: string) => ({

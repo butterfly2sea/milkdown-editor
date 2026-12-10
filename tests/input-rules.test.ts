@@ -5,6 +5,7 @@ import { EditorState, TextSelection } from 'prosemirror-state';
 import {
   applyMarkRule,
   HIGHLIGHT_RULE,
+  HIGHLIGHT_SOURCE,
   STRIKETHROUGH_RULE,
   UNDERSCORE_EMPHASIS_RULE,
 } from '../src/editor/anchored-mark-rule';
@@ -92,4 +93,12 @@ test('applyMarkRule：行内代码里的定界符保持原样', () => {
   assert.ok(match);
   const start = caret - (match[0].length - 1);
   assert.equal(applyMarkRule(state, match, start, caret, schema.marks.emphasis!), null);
+});
+
+test('==高亮== 不会吃进一串等号', () => {
+  const all = (s: string) => [...s.matchAll(HIGHLIGHT_SOURCE)].map((m) => m[1]);
+  assert.deepEqual(all('=============='), []);
+  assert.deepEqual(all('a ==重点== b ==x=='), ['重点', 'x']);
+  assert.deepEqual(all('=== 标题 ==='), []);
+  assert.deepEqual(all('== 有空格 =='), []);
 });
