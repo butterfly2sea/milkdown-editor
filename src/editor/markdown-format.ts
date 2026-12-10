@@ -2,7 +2,13 @@ import type { Ctx } from '@milkdown/kit/ctx';
 import { remarkCtx, remarkStringifyOptionsCtx, schemaCtx, serializerCtx } from '@milkdown/kit/core';
 import { SerializerState } from '@milkdown/kit/transformer';
 import { remarkGFMPlugin } from '@milkdown/kit/preset/gfm';
+import { defaultHandlers, type Handle } from 'mdast-util-to-markdown';
 import { attentionHandlers } from './mdast-attention';
+
+/** A table row is one line, so a line break inside a cell has to be written as
+ *  `<br>` — the usual backslash-newline ends the row and breaks the table. */
+const handleBreak: Handle = (node, parent, state, info) =>
+  state.stack.includes('tableCell') ? '<br>' : defaultHandlers.break(node as never, parent, state, info);
 
 /**
  * The editor rebuilds Markdown from its own AST every time it saves, so any
@@ -32,7 +38,7 @@ export function configureMarkdownStringify(ctx: Ctx): void {
     ...prev,
     // Milkdown's own emphasis handlers write delimiters that CommonMark does
     // not read back as emphasis. See {@link attentionHandlers}.
-    handlers: { ...prev.handlers, ...attentionHandlers },
+    handlers: { ...prev.handlers, ...attentionHandlers, break: handleBreak },
     // remark defaults to `*` for bullets and `***` for rules; `-` for both is
     // what the overwhelming majority of Markdown in the wild uses.
     bullet: '-' as const,
