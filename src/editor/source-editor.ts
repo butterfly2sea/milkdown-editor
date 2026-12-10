@@ -99,12 +99,18 @@ const appearanceFor = (dark: boolean): Extension => [
   syntaxHighlighting(dark ? oneDarkHighlightStyle : defaultHighlightStyle, { fallback: true }),
 ];
 
+const readOnlyExtension = (readonly: boolean): Extension => [
+  EditorState.readOnly.of(readonly),
+  EditorView.editable.of(!readonly),
+];
+
 export class SourceEditor {
   private wrapper: HTMLElement;
   private editorView: EditorView;
   private appearanceCompartment = new Compartment();
   /** Only here so {@link value} can empty the undo stack; see the setter. */
   private historyCompartment = new Compartment();
+  private readOnlyCompartment = new Compartment();
   private themeObserver: MutationObserver;
   /** Guards the update listener while `value` is assigned programmatically, so
    *  loading a file does not look like the user typing. */
@@ -122,6 +128,7 @@ export class SourceEditor {
       highlightActiveLineGutter(),
       highlightActiveLine(),
       this.historyCompartment.of(history()),
+      this.readOnlyCompartment.of(readOnlyExtension(false)),
       dropCursor(),
       indentOnInput(),
       EditorView.lineWrapping,
@@ -211,6 +218,10 @@ export class SourceEditor {
 
   focus(): void {
     this.editorView.focus();
+  }
+
+  setReadonly(readonly: boolean): void {
+    this.editorView.dispatch({ effects: this.readOnlyCompartment.reconfigure(readOnlyExtension(readonly)) });
   }
 
   destroy(): void {

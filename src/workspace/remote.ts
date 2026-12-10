@@ -2,6 +2,8 @@
 // and the "open remote workspace" dialog.
 
 import { getSyncConfig } from '../sync/sync-config';
+import { isWeb } from '../platform';
+import { setMediaAuth } from '../platform/service-worker';
 import { WebDAVClient } from '../sync/webdav-client';
 import { showRemoteFolderPicker } from '../sync/remote-folder-picker';
 import { getPassword, setPassword } from '../storage/credentials';
@@ -9,11 +11,14 @@ import { promptPassword } from '../storage/credentials-prompt';
 import { normalizePath } from '../storage/paths';
 import { hasStorageFor, registerStorage } from '../storage/registry';
 import { remotePrefix, remoteStorageId, WebDavStorage } from '../storage/webdav';
+import { WriteGate } from '../storage/write-gate';
+import type { Storage } from '../storage/types';
 import { i18n } from '../i18n';
 import { showForm } from '../ui/modal';
 import { showPicker } from '../ui/picker';
 import { toast } from '../ui/toast';
 import { loadCache, saveCache } from './cache';
+import type { IndexSnapshot } from './doc-index';
 import { CachedStorage } from './cached-storage';
 import { Workspace, type WorkspaceDescriptor } from './workspace';
 import { listRecent, type RecentItem } from './recent';
@@ -52,6 +57,7 @@ async function connect(server: string, username: string, password: string): Prom
   client.configure(server, username, password);
   const storage = new WebDavStorage(remotePrefix(remoteStorageId(server, username)), client);
   live.set(storage.prefix, storage);
+  if (isWeb() && password) setMediaAuth(`Basic ${btoa(`${username}:${password}`)}`);
   if ('__TAURI_INTERNALS__' in window) {
     const { invoke } = await import('@tauri-apps/api/core');
     await invoke('webdav_register', { baseUrl: client.serverUrl, username, password }).catch((err) => {
@@ -83,13 +89,24 @@ async function connectWithPrompt(server: string, username: string, probePath = '
 export async function prepareRemote(descriptor: WorkspaceDescriptor): Promise<Workspace | null> {
   const { server, username } = descriptor;
   if (!server || !username) throw new Error('workspace-descriptor-incomplete');
-  const storage = await connectWithPrompt(server, username, normalizePath(`/${descriptor.root}`));
+  const remoteRoot = normalizePath(`/${descriptor.root}`);
+
+  // Offline with no password at hand (the web build keeps it per session):
+  // asking for one could not be checked anyway, and the cache needs none.
+  if (!navigator.onLine && (await getPassword(server, username)) === null) {
+    const storage = await connect(server, username, '');
+    const rootPath = storage.toPath(remoteRoot);
+    const cached = await loadCache(rootPath);
+    if (cached) return openFromCache(descriptor, rootPath, storage, cached);
+  }
+
+  const storage = await connectWithPrompt(server, username, remoteRoot);
   if (!storage) return null;
 
-  const rootPath = storage.toPath(normalizePath(`/${descriptor.root}`));
+  const rootPath = storage.toPath(remoteRoot);
   const workspace = new Workspace(descriptor, rootPath);
   const cached = await loadCache(rootPath);
-  registerStorage(storage.prefix, storage);
+  registerStorage(storage.prefix, served(storage));
 
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
   workspace.index.onChange(() => {
@@ -105,11 +122,7 @@ export async function prepareRemote(descriptor: WorkspaceDescriptor): Promise<Wo
     if (!root?.isDir) throw new Error(`remote-root-missing: ${descriptor.root}`);
   } catch (err) {
     if (!cached) throw err;
-    registerStorage(storage.prefix, new CachedStorage(cached, (p) => storage.displayUrl(p)));
-    workspace.offline = true;
-    workspace.index.load(cached);
-    toast(i18n.t.workspaceOffline, 'warn');
-    return workspace;
+    return openFromCache(descriptor, rootPath, storage, cached, workspace);
   }
 
   if (cached) {
@@ -118,6 +131,20 @@ export async function prepareRemote(descriptor: WorkspaceDescriptor): Promise<Wo
   } else {
     await workspace.index.refresh();
   }
+  return workspace;
+}
+
+function openFromCache(
+  descriptor: WorkspaceDescriptor,
+  rootPath: string,
+  storage: WebDavStorage,
+  cached: IndexSnapshot,
+  workspace = new Workspace(descriptor, rootPath),
+): Workspace {
+  registerStorage(storage.prefix, new CachedStorage(cached, (p) => storage.displayUrl(p)));
+  workspace.offline = true;
+  workspace.index.load(cached);
+  toast(i18n.t.workspaceOffline, 'warn');
   return workspace;
 }
 
@@ -130,9 +157,29 @@ export async function reconnect(workspace: Workspace): Promise<void> {
   if (!storage) return;
   const root = await storage.stat(workspace.rootPath);
   if (!root?.isDir) return;
-  registerStorage(storage.prefix, storage);
+  registerStorage(storage.prefix, served(storage));
   workspace.offline = false;
   toast(i18n.t.workspaceReconnected, 'info');
+}
+
+const gates = new Map<string, WriteGate>();
+
+/** What a live remote is registered as: on the web, behind a write gate that
+ *  starts locked and keeps its state across reconnects. */
+function served(storage: WebDavStorage): Storage {
+  if (!isWeb()) return storage;
+  const previous = gates.get(storage.prefix);
+  if (previous?.inner === storage) return previous;
+  const gate = new WriteGate(storage);
+  gate.unlocked = previous?.unlocked ?? false;
+  gates.set(storage.prefix, gate);
+  return gate;
+}
+
+/** The write gate of a remote workspace, on the web build only. */
+export function editGate(workspace: Workspace): WriteGate | null {
+  const prefix = workspace.rootPath.match(/^mdws:\/\/[^/]+/)?.[0];
+  return prefix ? gates.get(prefix) ?? null : null;
 }
 
 /** The "open remote workspace" dialog: pick or add a server, then a folder. */

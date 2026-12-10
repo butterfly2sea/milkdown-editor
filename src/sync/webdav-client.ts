@@ -1,4 +1,4 @@
-import { fetch, type ClientOptions } from '@tauri-apps/plugin-http';
+import { platform } from '../platform';
 
 export interface RemoteFileInfo {
   path: string;
@@ -28,10 +28,19 @@ export class PreconditionFailedError extends Error {
   }
 }
 
+/** The decoded path of a PROPFIND `href`. Servers may answer with a full URL
+ *  (RFC 4918 allows it), and behind a reverse proxy its host is often the
+ *  backend's own rather than the one the request went to. */
+export function hrefPathname(href: string, baseUrl: string): string {
+  try {
+    return decodeURIComponent(new URL(href.trim(), baseUrl).pathname);
+  } catch {
+    return decodeURIComponent(href.trim());
+  }
+}
+
 const encodePath = (path: string): string =>
   ('/' + path).replace(/\/+/g, '/').split('/').map(encodeURIComponent).join('/');
-
-type TauriRequestInit = RequestInit & ClientOptions;
 
 export class WebDAVClient {
   private baseUrl: string = '';
@@ -104,7 +113,7 @@ export class WebDAVClient {
       // Extract href
       const hrefEl = responseEl.getElementsByTagNameNS(davNs, 'href')[0];
       if (!hrefEl?.textContent) continue;
-      const href = decodeURIComponent(hrefEl.textContent);
+      const href = hrefPathname(hrefEl.textContent, this.baseUrl);
 
       // Skip the directory entry itself by comparing normalized paths
       const hrefClean = href.replace(/\/+$/, '') || '/';
@@ -251,20 +260,13 @@ export class WebDAVClient {
     body?: string | Uint8Array,
   ): Promise<Response> {
     const url = this.urlFor(path);
-    const init: TauriRequestInit = {
+    return platform.http.fetch(url, {
       method,
       headers: {
         Authorization: this.authHeader,
         ...extraHeaders,
       },
       body: body instanceof Uint8Array ? new Uint8Array(body).buffer : body,
-      connectTimeout: 10000,
-      danger: {
-        acceptInvalidCerts: true,
-        acceptInvalidHostnames: true,
-      },
-    };
-
-    return fetch(url, init);
+    });
   }
 }

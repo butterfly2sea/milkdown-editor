@@ -1,4 +1,5 @@
 import { convertFileSrc } from '@tauri-apps/api/core';
+import { isWeb } from '../platform';
 import { PreconditionFailedError, type RemoteFileInfo, type WebDAVClient } from '../sync/webdav-client';
 import { ReadOnlyStorageError, VersionConflictError, type Storage, type StorageEntry, type WriteOptions } from './types';
 
@@ -86,9 +87,11 @@ export class WebDavStorage implements Storage {
     await this.client.mkdirs(this.toRemote(path));
   }
 
-  /** Goes through the app's `mdav` protocol, which adds the credentials and
-   *  forwards Range requests — an `<img>` or `<video>` cannot send auth. */
+  /** An `<img>` or `<video>` cannot send auth. On the desktop the request goes
+   *  through the app's `mdav` protocol, on the web through the service worker;
+   *  both add the credentials and forward Range requests. */
   displayUrl(path: string): string {
-    return convertFileSrc(this.client.urlFor(this.toRemote(path)), 'mdav');
+    const url = this.client.urlFor(this.toRemote(path));
+    return isWeb() ? url : convertFileSrc(url, 'mdav');
   }
 }

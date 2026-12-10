@@ -24,7 +24,7 @@ import { editWorkspaceSettings, ensureDailyNote, giteaHistoryUrl } from '../work
 import { getWorkspaceSettings } from '../workspace/settings';
 import { locales } from '../i18n/locales';
 import { quickOpen as rankQuickOpen, searchText } from '../workspace/search';
-import { chooseRemoteWorkspace, prepareRemote, reconnect } from '../workspace/remote';
+import { chooseRemoteWorkspace, editGate, prepareRemote, reconnect } from '../workspace/remote';
 import { promptPassword } from '../storage/credentials-prompt';
 import { addRecentFile, addRecentWorkspace, listRecent, removeRecent, type RecentItem } from '../workspace/recent';
 import { readWorkspaceFile, saveWorkspaceFile, WORKSPACE_EXT } from '../workspace/workspace-file';
@@ -48,6 +48,11 @@ import { ShortcutManager } from './shortcut-manager';
 import { AppStore } from './store';
 import { toast } from '../ui/toast';
 import { ReadOnlyStorageError } from '../storage/types';
+import { isWeb, platform } from '../platform';
+import { webDavUrl, webWorkspace } from '../workspace/web-entry';
+import { mirrorToBrowserHistory } from './browser-history';
+import { installTouchBlockHandle } from '../editor/touch-block-handle';
+import { installServiceWorker } from '../platform/service-worker';
 import {
   convertImageStorage,
   detectImageStorageState,
@@ -464,12 +469,22 @@ export class AppCoordinator {
     }));
   };
 
-  /** A document from a workspace opened off its offline cache can be read but
-   *  not edited; everything else is editable. */
+  /** A document whose storage refuses writes — a workspace opened off its
+   *  offline cache, or the web build before "Edit" — can be read but not
+   *  edited; everything else is editable. */
   const syncReadOnly = () => {
     const path = getCurrentFilePath();
-    editor.crepe.setReadonly(!!path && hasStorageFor(path) && storageFor(path).readOnly);
+    const readonly = !!path && hasStorageFor(path) && storageFor(path).readOnly;
+    editor.setReadonly(readonly);
+    sourceEditor.setReadonly(readonly);
+    const workspace = workspaces.current;
+    const gate = workspace && !workspace.offline ? editGate(workspace) : null;
+    statusBar.setEditState(gate ? (gate.unlocked ? 'unlocked' : 'locked') : 'hidden');
+    if (workspace && fileTree.readOnly !== workspaceReadOnly(workspace)) renderWorkspaceTree(workspace);
   };
+
+  const workspaceReadOnly = (workspace: Workspace) =>
+    hasStorageFor(workspace.rootPath) && storageFor(workspace.rootPath).readOnly;
 
   /** Replace the document on screen with `content`, as the saved state. */
   const loadIntoEditor = (content: string, options?: { keepScroll?: boolean }) => {
@@ -610,9 +625,17 @@ export class AppCoordinator {
     else if (result === 'failed') docHistory.dropForward();
   };
 
-  titleBar.onNavigate = (direction) => {
-    void (direction === 'back' ? goBack() : goForward());
+  const browserHistory = isWeb() ? mirrorToBrowserHistory(docHistory, { back: goBack, forward: goForward }) : null;
+  if (browserHistory) eventManager.addCleanup(() => browserHistory.dispose());
+
+  /** Every back/forward trigger goes through here, so on the web the
+   *  browser's history and the app's stay one stack. */
+  const navigate = (direction: 'back' | 'forward') => {
+    if (browserHistory) browserHistory.go(direction);
+    else void (direction === 'back' ? goBack() : goForward());
   };
+
+  titleBar.onNavigate = navigate;
 
   // Mouse back/forward. Handled on mousedown, and the default suppressed on
   // both events: the WebView otherwise reads them as browser history and
@@ -620,7 +643,7 @@ export class AppCoordinator {
   eventManager.on(window, 'mousedown', (e) => {
     if (e.button !== 3 && e.button !== 4) return;
     e.preventDefault();
-    void (e.button === 3 ? goBack() : goForward());
+    navigate(e.button === 3 ? 'back' : 'forward');
   });
   eventManager.on(window, 'auxclick', (e) => {
     if (e.button === 3 || e.button === 4) e.preventDefault();
@@ -646,7 +669,7 @@ export class AppCoordinator {
   };
 
   const saveAs = async (): Promise<boolean> => {
-    if (imageStorageConversionBusy()) return false;
+    if (imageStorageConversionBusy() || !platform.localFiles) return false;
 
     // Pick the destination first: writing over a file another window is editing
     // would be exactly the double-edit the registry exists to prevent.
@@ -705,7 +728,8 @@ export class AppCoordinator {
   };
 
   const newFile = () => {
-    if (imageStorageConversionBusy()) return;
+    // An untitled document could only be saved to a local file.
+    if (imageStorageConversionBusy() || !platform.localFiles) return;
     if (isUnsaved()) {
       if (!confirm(i18n.t.unsavedWarning)) return;
     }
@@ -740,15 +764,15 @@ export class AppCoordinator {
     workspaces,
     getCurrentPath: getCurrentFilePath,
     open: (path, anchor) => { void openFile(path, { anchor }); },
-    back: () => { void goBack(); },
-    forward: () => { void goForward(); },
+    back: () => navigate('back'),
+    forward: () => navigate('forward'),
     onCurrentChange: (listener) => appStore.subscribe('currentFilePath', () => listener()),
   });
   const refreshKnowledgeViews = knowledgeViews.refresh;
   eventManager.addCleanup(appStore.subscribe('currentFilePath', () => refreshKnowledgeViews()));
 
   const renderWorkspaceTree = (workspace: Workspace) => {
-    fileTree.readOnly = workspace.offline;
+    fileTree.readOnly = workspaceReadOnly(workspace);
     fileTree.render(workspace.tree());
     fileTree.setActiveFile(getCurrentFilePath());
     refreshKnowledgeViews();
@@ -1103,6 +1127,20 @@ export class AppCoordinator {
     sidebarEl.classList.toggle('open');
   };
 
+  // Where the sidebar is a drawer over the text (see the narrow layout in
+  // global.css), it gets out of the way once a document is chosen.
+  const drawerLayout = window.matchMedia('(max-width: 768px)');
+  const backdrop = document.createElement('div');
+  backdrop.className = 'sidebar-backdrop';
+  backdrop.addEventListener('click', () => sidebarEl.classList.remove('open'));
+  sidebarEl.after(backdrop);
+  eventManager.addCleanup(() => backdrop.remove());
+  titleBar.onToggleSidebar = toggleSidebar;
+  eventManager.addCleanup(appStore.subscribe('currentFilePath', () => {
+    if (drawerLayout.matches) sidebarEl.classList.remove('open');
+  }));
+  eventManager.addCleanup(installTouchBlockHandle(root));
+
   // -- Source / WYSIWYG toggle --
 
   // Source mode lives *inside* #editor-root, as a sibling of `.milkdown`. It
@@ -1338,12 +1376,23 @@ export class AppCoordinator {
     });
   };
 
+  statusBar.onEditToggle = async () => {
+    const workspace = workspaces.current;
+    const gate = workspace ? editGate(workspace) : null;
+    if (!gate) return;
+    // Leaving edit mode must not strand an edit that was never written.
+    if (gate.unlocked && isUnsaved()) await saveFile();
+    if (gate.unlocked && isUnsaved()) return;
+    gate.unlocked = !gate.unlocked;
+    syncReadOnly();
+  };
+
   // -- Keyboard shortcuts --
 
   const shortcutManager = new ShortcutManager({
     save: saveFile,
     saveAs,
-    open: () => openFile(),
+    open: () => { if (platform.localFiles) void openFile(); else void showQuickOpen(); },
     newFile,
     toggleSidebar,
     toggleTheme,
@@ -1358,9 +1407,9 @@ export class AppCoordinator {
     zoomIn: () => zoom.zoomIn(),
     zoomOut: () => zoom.zoomOut(),
     zoomReset: () => zoom.reset(),
-    localizeImages: () => changeImageStorage('local'),
-    navBack: () => { void goBack(); },
-    navForward: () => { void goForward(); },
+    localizeImages: () => { if (platform.localFiles) void changeImageStorage('local'); },
+    navBack: () => navigate('back'),
+    navForward: () => navigate('forward'),
     quickOpen: () => { void showQuickOpen(); },
     searchWorkspace: () => { void showWorkspaceSearch(); },
   });
@@ -1707,6 +1756,19 @@ export class AppCoordinator {
         dropOverlay.remove();
       };
     }));
+  }
+
+  if (isWeb()) {
+    let last: WorkspaceDescriptor | null = null;
+    try {
+      last = JSON.parse(localStorage.getItem(LAST_WORKSPACE_KEY) ?? 'null') as WorkspaceDescriptor | null;
+    } catch {
+      last = null;
+    }
+    await installServiceWorker(new URL(webDavUrl()).pathname);
+    const descriptor = await webWorkspace(last);
+    if (descriptor) await openWorkspace(descriptor);
+    else toast(i18n.t.webLoginCancelled, 'warn');
   }
 }
 

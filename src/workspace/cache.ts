@@ -1,8 +1,9 @@
-// Remote workspaces keep their Markdown text and index in the app data
-// directory (`cache/<hash>/index.json`), so they open instantly and stay
-// readable offline. Nothing here is the source of truth: deleting the cache
+// Remote workspaces keep their Markdown text and index in the app's own data
+// (`cache/<hash>/index.json`: a file on the desktop, IndexedDB on the web), so
+// they open instantly and stay readable offline. Nothing here is the source of truth: deleting the cache
 // loses nothing.
 
+import { platform } from '../platform';
 import type { IndexSnapshot } from './doc-index';
 
 const CACHE_VERSION = 1;
@@ -23,20 +24,17 @@ function hashKey(key: string): string {
   return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
 }
 
-const cacheDir = (key: string) => `cache/${hashKey(key)}`;
+const cacheFile = (key: string) => `cache/${hashKey(key)}/index.json`;
 
 export async function saveCache(key: string, snapshot: IndexSnapshot): Promise<void> {
-  const { BaseDirectory, mkdir, writeTextFile } = await import('@tauri-apps/plugin-fs');
-  const dir = cacheDir(key);
-  await mkdir(dir, { baseDir: BaseDirectory.AppData, recursive: true });
   const file: CacheFile = { ...snapshot, cacheVersion: CACHE_VERSION, savedAt: Date.now() };
-  await writeTextFile(`${dir}/index.json`, JSON.stringify(file), { baseDir: BaseDirectory.AppData });
+  await platform.appData.writeText(cacheFile(key), JSON.stringify(file));
 }
 
 export async function loadCache(key: string): Promise<IndexSnapshot | null> {
   try {
-    const { BaseDirectory, readTextFile } = await import('@tauri-apps/plugin-fs');
-    const text = await readTextFile(`${cacheDir(key)}/index.json`, { baseDir: BaseDirectory.AppData });
+    const text = await platform.appData.readText(cacheFile(key));
+    if (text === null) return null;
     const parsed = JSON.parse(text) as Partial<CacheFile>;
     if (parsed.cacheVersion !== CACHE_VERSION || !Array.isArray(parsed.files) || !Array.isArray(parsed.docs)) {
       return null;

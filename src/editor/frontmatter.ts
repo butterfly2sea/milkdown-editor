@@ -106,6 +106,8 @@ export interface FrontmatterCard {
   getYaml(): string | null;
   /** Fires on any user edit committed through the card. */
   onChange(cb: () => void): void;
+  /** Fields stay visible but cannot be changed, like the editor beside it. */
+  setReadonly(readonly: boolean): void;
   destroy(): void;
 }
 
@@ -114,6 +116,7 @@ export function createFrontmatterCard(): FrontmatterCard {
   let parsed: ParsedYaml | null = null;
   let expanded = false;
   let rawMode = false;
+  let readonly = false;
   const listeners: Array<() => void> = [];
 
   const root = document.createElement('div');
@@ -129,6 +132,11 @@ export function createFrontmatterCard(): FrontmatterCard {
     root.dataset.expanded = expanded ? 'true' : 'false';
     if (expanded) renderExpanded();
     else renderCompact();
+    if (readonly) {
+      for (const field of root.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('input, select, textarea')) {
+        field.disabled = true;
+      }
+    }
   }
 
   function renderCompact() {
@@ -309,6 +317,11 @@ export function createFrontmatterCard(): FrontmatterCard {
     },
     getYaml() { return currentYaml; },
     onChange(cb) { listeners.push(cb); },
+    setReadonly(value: boolean) {
+      if (value === readonly) return;
+      readonly = value;
+      render();
+    },
     destroy() {
       listeners.length = 0;
       root.remove();
