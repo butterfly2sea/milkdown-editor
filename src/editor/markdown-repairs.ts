@@ -8,6 +8,17 @@ interface MdNode {
   children?: MdNode[];
 }
 
+/**
+ * What turns a line into a divider as it is typed, matched against the text
+ * before the cursor plus the key just typed (`\n` for Enter): `---` at once;
+ * `***` and `___` once followed by a space, since they also start emphasis;
+ * any run of three or more `-`, `*`, `_` or `=` on Enter. `=====` is not a
+ * thematic break in CommonMark, but authors write it as one and expect a line.
+ */
+export const RULE_INPUT = /^(?:---|\*\*\*\s|___\s|([-*_=])\1{2,}\n)$/;
+
+const EQUALS_LINE = /^\s*={3,}\s*$/;
+
 const BR_TAG = /^<br\s*\/?>$/i;
 
 function walk(node: MdNode, visit: (node: MdNode, index: number, parent: MdNode) => void): void {
@@ -17,6 +28,19 @@ function walk(node: MdNode, visit: (node: MdNode, index: number, parent: MdNode)
     walk(node.children[i], visit);
     visit(node.children[i], i, node);
   }
+}
+
+/** A paragraph that is nothing but `=====` becomes a thematic break. Directly
+ *  under a line of text it is already a setext heading underline, so this only
+ *  ever sees the free-standing kind. */
+export function equalsLinesToRules(tree: MdNode): void {
+  walk(tree, (node, index, parent) => {
+    if (node.type !== 'paragraph' || node.children?.length !== 1) return;
+    const [only] = node.children;
+    if (only.type === 'text' && EQUALS_LINE.test(only.value ?? '')) {
+      parent.children![index] = { type: 'thematicBreak' };
+    }
+  });
 }
 
 /**
