@@ -129,7 +129,11 @@ export async function prepareRemote(descriptor: WorkspaceDescriptor): Promise<Wo
     workspace.index.load(cached);
     void workspace.index.refresh().catch((err) => console.warn('[workspace] refresh failed:', err));
   } else {
-    await workspace.index.refresh();
+    // Show the tree as soon as it is listed; the documents keep downloading
+    // behind it (a large workspace has to fetch every file the first time).
+    const done = workspace.index.refresh();
+    await workspace.index.whenListed();
+    void done.catch((err) => console.warn('[workspace] indexing failed:', err));
   }
   return workspace;
 }

@@ -75,6 +75,7 @@ export class DocIndex {
   readonly files = new Map<string, FileEntry>();
   private listeners = new Set<() => void>();
   private refreshing: Promise<boolean> | null = null;
+  private listing: Promise<void> | null = null;
 
   constructor(readonly root: string) {}
 
@@ -98,8 +99,25 @@ export class DocIndex {
   /** Walk the storage, re-read what changed and drop what disappeared.
    *  @returns whether anything changed. */
   refresh(): Promise<boolean> {
-    this.refreshing ??= this.doRefresh().finally(() => { this.refreshing = null; });
+    if (!this.refreshing) {
+      let listed!: () => void;
+      let failed!: (err: unknown) => void;
+      this.listing = new Promise<void>((resolve, reject) => { listed = resolve; failed = reject; });
+      // Nobody may be waiting for the listing; its failure is reported by the
+      // refresh itself.
+      this.listing.catch(() => undefined);
+      this.refreshing = this.doRefresh(listed).catch((err) => {
+        failed(err);
+        throw err;
+      }).finally(() => { this.refreshing = null; });
+    }
     return this.refreshing;
+  }
+
+  /** Resolves once the refresh in progress knows every file and folder — the
+   *  tree is complete — while documents may still be downloading. */
+  whenListed(): Promise<void> {
+    return this.listing ?? Promise.resolve();
   }
 
   private async walk(): Promise<StorageEntry[]> {
@@ -130,7 +148,7 @@ export class DocIndex {
     return found;
   }
 
-  private async doRefresh(): Promise<boolean> {
+  private async doRefresh(listed: () => void): Promise<boolean> {
     const entries = await this.walk();
     const storage = this.storage;
     let changed = false;
@@ -152,7 +170,15 @@ export class DocIndex {
       if (!this.files.has(entry.path)) changed = true;
       this.files.set(entry.path, { path: entry.path, name: entry.name, isDir: entry.isDir });
     }
+    // The tree can show now; reading every document of a large remote
+    // workspace for the first time takes far longer than listing it.
+    if (changed) this.emit();
+    listed();
 
+    // Search, backlinks and facets fill in as documents arrive, without a
+    // re-render per document.
+    let pending = false;
+    let lastEmit = Date.now();
     const markdown = entries.filter((e) => !e.isDir && isMarkdownName(e.name));
     await pool(markdown, 8, async (entry) => {
       const known = this.docs.get(entry.path);
@@ -168,12 +194,18 @@ export class DocIndex {
         }
         this.docs.set(entry.path, analyzeDoc(entry.path, text, readVersion ?? version));
         changed = true;
+        pending = true;
+        if (Date.now() - lastEmit >= 1000) {
+          lastEmit = Date.now();
+          pending = false;
+          this.emit();
+        }
       } catch (err) {
         console.warn('[index] read failed:', entry.path, err);
       }
     });
 
-    if (changed) this.emit();
+    if (pending) this.emit();
     return changed;
   }
 
