@@ -113,11 +113,14 @@ export class FileManager {
 
   /** Callers pick the path themselves via {@link pickOpenPath} so they can check
    *  ownership before committing to it.
+   *  @param known the document as the workspace index last read it, to show
+   *  without waiting for the storage; the caller checks it against the stored
+   *  version afterwards.
    *  @returns the file's content, or null when it could not be read. */
-  async openFile(path: string): Promise<string | null> {
+  async openFile(path: string, known?: { text: string; version: string }): Promise<string | null> {
     this._lastError = null;
     try {
-      const { text: content, version } = await readText(storageFor(path), path);
+      const { text: content, version } = known ?? await readText(storageFor(path), path);
       // Adopt the path only once the read succeeded. On failure the editor keeps
       // showing the previous document, and repointing `currentFilePath` would
       // make the next save overwrite the target with that stale content.

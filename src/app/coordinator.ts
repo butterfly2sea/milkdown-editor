@@ -562,7 +562,12 @@ export class AppCoordinator {
     }
 
     const previousPath = getCurrentFilePath();
-    const content = await fileManager.openFile(target);
+    // A remote document the index already holds opens from there, with no
+    // round trip to the server; the version check after loading picks up
+    // anything newer on the server the usual way.
+    const indexed = isRemotePath(target) ? workspaces.current?.index.docs.get(target) : undefined;
+    const known = indexed?.version ? { text: indexed.text, version: indexed.version } : undefined;
+    const content = await fileManager.openFile(target, known);
     if (content === null) {
       // Claimed above but never loaded — hand it back, or this window would
       // block every later attempt to open a file it is not even showing.
@@ -591,6 +596,7 @@ export class AppCoordinator {
     statusBar.updateWordCount(content);
     updateToc();
     markEditorReady();
+    if (known) void checkExternalChange().catch((err) => console.warn('[file] version check failed:', err));
     return 'opened';
   };
 
