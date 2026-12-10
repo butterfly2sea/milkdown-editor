@@ -43,6 +43,8 @@ const MENU_QUICK_OPEN: &str = "menu-quick-open";
 const MENU_SAVE_WORKSPACE_FILE: &str = "menu-save-workspace-file";
 const MENU_OPEN_RECENT: &str = "menu-open-recent";
 const MENU_OPEN_REMOTE_WORKSPACE: &str = "menu-open-remote-workspace";
+const MENU_NAV_BACK: &str = "menu-nav-back";
+const MENU_NAV_FORWARD: &str = "menu-nav-forward";
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -83,6 +85,9 @@ struct MenuLabels {
     menu_open_recent: String,
     menu_save_workspace_file: String,
     menu_open_remote_workspace: String,
+    menu_go: String,
+    menu_nav_back: String,
+    menu_nav_forward: String,
 }
 
 /// What the window currently has open, so commands that would only answer
@@ -93,6 +98,8 @@ struct MenuContext {
     workspace_open: bool,
     gitea_configured: bool,
     sync_enabled: bool,
+    can_go_back: bool,
+    can_go_forward: bool,
 }
 
 fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
@@ -202,6 +209,15 @@ fn build_menu_with_labels(
         .item(&MenuItemBuilder::with_id("settings", &labels.menu_settings).accelerator("CmdOrCtrl+,").build(app)?)
         .build()?;
 
+    // Back / forward live here as well as in the titlebar: on Windows and Linux
+    // the titlebar is the system's, so this is the only place they show. No
+    // accelerators: the page already handles Alt+Left / Alt+Right, and a
+    // native one would navigate a second time.
+    let go_menu = SubmenuBuilder::new(app, &labels.menu_go)
+        .item(&MenuItemBuilder::with_id("nav-back", &labels.menu_nav_back).enabled(context.can_go_back).build(app)?)
+        .item(&MenuItemBuilder::with_id("nav-forward", &labels.menu_nav_forward).enabled(context.can_go_forward).build(app)?)
+        .build()?;
+
     let help_menu = SubmenuBuilder::new(app, &labels.menu_help)
         .item(&MenuItemBuilder::with_id("about", &labels.menu_about).build(app)?)
         .build()?;
@@ -210,6 +226,7 @@ fn build_menu_with_labels(
         .item(&file_menu)
         .item(&edit_menu)
         .item(&view_menu)
+        .item(&go_menu)
         .item(&help_menu)
         .build()
 }
@@ -278,6 +295,9 @@ fn default_labels() -> MenuLabels {
         menu_save_workspace_file: "Save Workspace File...".into(),
         menu_open_recent: "Open Recent...".into(),
         menu_open_remote_workspace: "Open Remote Workspace...".into(),
+        menu_go: "Go".into(),
+        menu_nav_back: "Back".into(),
+        menu_nav_forward: "Forward".into(),
     }
 }
 
@@ -405,6 +425,8 @@ fn menu_event_name(id: &str) -> Option<&'static str> {
         "save-workspace-file" => Some(MENU_SAVE_WORKSPACE_FILE),
         "open-recent" => Some(MENU_OPEN_RECENT),
         "open-remote-workspace" => Some(MENU_OPEN_REMOTE_WORKSPACE),
+        "nav-back" => Some(MENU_NAV_BACK),
+        "nav-forward" => Some(MENU_NAV_FORWARD),
         _ => None,
     }
 }

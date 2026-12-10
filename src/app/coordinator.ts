@@ -334,6 +334,7 @@ export class AppCoordinator {
   const docHistory = new DocHistory();
   docHistory.onChange = () => {
     titleBar.setNavState(docHistory.canGoBack, docHistory.canGoForward);
+    i18n.setMenuContext({ canGoBack: docHistory.canGoBack, canGoForward: docHistory.canGoForward });
   };
 
   /** Whichever element is actually scrolling the document right now. */
@@ -1538,6 +1539,8 @@ export class AppCoordinator {
           void revealCurrentFile();
         },
         [MenuEvents.TOGGLE_SIDEBAR]: () => toggleSidebar(),
+        [MenuEvents.NAV_BACK]: () => { void goBack(); },
+        [MenuEvents.NAV_FORWARD]: () => { void goForward(); },
         [MenuEvents.TOGGLE_THEME]: () => toggleTheme(),
         [MenuEvents.TOGGLE_FULLSCREEN]: async () => {
           const { getCurrentWindow } = await import('@tauri-apps/api/window');

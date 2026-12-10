@@ -32,6 +32,8 @@ export const MenuEvents = {
   SAVE_WORKSPACE_FILE: 'menu-save-workspace-file',
   OPEN_RECENT: 'menu-open-recent',
   OPEN_REMOTE_WORKSPACE: 'menu-open-remote-workspace',
+  NAV_BACK: 'menu-nav-back',
+  NAV_FORWARD: 'menu-nav-forward',
 } as const;
 
 export type MenuEvent = typeof MenuEvents[keyof typeof MenuEvents];

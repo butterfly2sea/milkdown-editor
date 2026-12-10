@@ -78,21 +78,26 @@ export class TitleBar {
 
   setFileName(name: string): void {
     this.nameEl.textContent = name;
-    if ('__TAURI_INTERNALS__' in window) {
-      import('@tauri-apps/api/window').then(({ getCurrentWindow }) => {
-        import('@tauri-apps/plugin-os').then(({ platform }) => {
-          const isUntitled = name === i18n.t.untitled;
-          const title = platform() === 'macos' ? '' : (isUntitled ? 'Milkdown Editor' : `${name} — Milkdown Editor`);
-          getCurrentWindow().setTitle(title);
-        }).catch(() => {
-          const isUntitled = name === i18n.t.untitled;
-          getCurrentWindow().setTitle(isUntitled ? 'Milkdown Editor' : `${name} — Milkdown Editor`);
-        });
-      });
-    }
+    this.syncWindowTitle();
   }
 
   setUnsaved(dirty: boolean): void {
     this.dotEl.textContent = dirty ? '●' : '';
+    this.syncWindowTitle();
+  }
+
+  /** On Windows and Linux this bar is hidden behind the system titlebar (see
+   *  global.css), so the file name and the unsaved dot go there instead. On
+   *  macOS the system titlebar is merged with this bar and stays empty. */
+  private syncWindowTitle(): void {
+    if (!('__TAURI_INTERNALS__' in window)) return;
+    const name = this.nameEl.textContent ?? '';
+    const dirty = this.dotEl.textContent !== '';
+    const title = name === i18n.t.untitled && !dirty
+      ? 'Milkdown Editor'
+      : `${dirty ? '● ' : ''}${name} — Milkdown Editor`;
+    void Promise.all([import('@tauri-apps/api/window'), import('@tauri-apps/plugin-os')])
+      .then(([{ getCurrentWindow }, { platform }]) => getCurrentWindow().setTitle(platform() === 'macos' ? '' : title))
+      .catch((err) => console.warn('[titlebar] window title update failed:', err));
   }
 }
