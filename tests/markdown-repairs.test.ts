@@ -11,9 +11,9 @@ test('单独一行的 ===== 变成分割线，含其他文字的段落不变', (
   assert.deepEqual(tree.children.map((n) => n.type), ['thematicBreak', 'paragraph', 'paragraph']);
 });
 
-test('分割线输入：--- 立即生效，***/___ 跟空格，三个以上同种字符加回车（含 ===）', () => {
-  for (const typed of ['---', '*** ', '___ ', '===\n', '=============\n', '*****\n', '___\n', '----\n']) assert.ok(RULE_INPUT.test(typed), JSON.stringify(typed));
-  for (const typed of ['--', '***', '===', '== a ==\n', '-=-\n', 'x---', '==\n']) assert.ok(!RULE_INPUT.test(typed), JSON.stringify(typed));
+test('分割线只在回车时生成：一行三个以上同种 - * _ =', () => {
+  for (const typed of ['---\n', '***\n', '___\n', '===\n', '=============\n', '-----\n']) assert.ok(RULE_INPUT.test(typed), JSON.stringify(typed));
+  for (const typed of ['---', '*** ', '___ ', '===', '--\n', '== a ==\n', '-=-\n', 'x---\n', '---x']) assert.ok(!RULE_INPUT.test(typed), JSON.stringify(typed));
 });
 
 test('正文与表格中的 <br> 是换行；只含 <br /> 的段落是空行', () => {

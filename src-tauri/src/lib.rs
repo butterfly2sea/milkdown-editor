@@ -2,6 +2,8 @@ mod doc_registry;
 mod reveal;
 mod credentials;
 mod webdav_proxy;
+#[cfg(target_os = "linux")]
+mod linux_titlebar;
 
 use doc_registry::DocRegistry;
 use tauri::{Emitter, Manager};
@@ -209,26 +211,39 @@ fn build_menu_with_labels(
         .item(&MenuItemBuilder::with_id("settings", &labels.menu_settings).accelerator("CmdOrCtrl+,").build(app)?)
         .build()?;
 
-    // Back / forward live here as well as in the titlebar: on Windows and Linux
-    // the titlebar is the system's, so this is the only place they show. No
-    // accelerators: the page already handles Alt+Left / Alt+Right, and a
-    // native one would navigate a second time.
-    let go_menu = SubmenuBuilder::new(app, &labels.menu_go)
-        .item(&MenuItemBuilder::with_id("nav-back", &labels.menu_nav_back).enabled(context.can_go_back).build(app)?)
-        .item(&MenuItemBuilder::with_id("nav-forward", &labels.menu_nav_forward).enabled(context.can_go_forward).build(app)?)
-        .build()?;
+    // Back / forward, wherever the platform lets them look like buttons:
+    // macOS has them in its merged titlebar and takes only submenus in the
+    // menu bar, so a Go menu; Linux has them in its header bar (see
+    // `linux_titlebar`); Windows keeps the system titlebar, so they sit
+    // directly in the menu bar. No accelerators: the page already handles
+    // Alt+Left / Alt+Right, and a native one would navigate a second time.
+    let nav_back = MenuItemBuilder::with_id("nav-back", &labels.menu_nav_back)
+        .enabled(context.can_go_back)
+        .build(app)?;
+    let nav_forward = MenuItemBuilder::with_id("nav-forward", &labels.menu_nav_forward)
+        .enabled(context.can_go_forward)
+        .build(app)?;
 
     let help_menu = SubmenuBuilder::new(app, &labels.menu_help)
         .item(&MenuItemBuilder::with_id("about", &labels.menu_about).build(app)?)
         .build()?;
 
-    MenuBuilder::new(app)
+    let menu = MenuBuilder::new(app)
         .item(&file_menu)
         .item(&edit_menu)
-        .item(&view_menu)
-        .item(&go_menu)
-        .item(&help_menu)
-        .build()
+        .item(&view_menu);
+    let menu = if cfg!(target_os = "macos") {
+        let go_menu = SubmenuBuilder::new(app, &labels.menu_go)
+            .item(&nav_back)
+            .item(&nav_forward)
+            .build()?;
+        menu.item(&go_menu).item(&help_menu)
+    } else if cfg!(target_os = "windows") {
+        menu.item(&help_menu).item(&nav_back).item(&nav_forward)
+    } else {
+        menu.item(&help_menu)
+    };
+    menu.build()
 }
 
 #[tauri::command]
@@ -239,8 +254,19 @@ fn update_menu(
     context: Option<MenuContext>,
 ) -> Result<(), String> {
     eprintln!("[menu] update_menu called, file={}", labels.menu_file);
-    let menu = build_menu_with_labels(&app, &labels, &image_storage_mode, context.unwrap_or_default())
+    let context = context.unwrap_or_default();
+    let menu = build_menu_with_labels(&app, &labels, &image_storage_mode, context)
         .map_err(|e| e.to_string())?;
+
+    #[cfg(target_os = "linux")]
+    {
+        let back_label = labels.menu_nav_back.clone();
+        let forward_label = labels.menu_nav_forward.clone();
+        app.run_on_main_thread(move || {
+            linux_titlebar::set_nav_state(context.can_go_back, context.can_go_forward, &back_label, &forward_label);
+        })
+        .map_err(|e| e.to_string())?;
+    }
 
     // Try window first, then app
     if let Some(window) = app.get_webview_window("main") {
@@ -296,8 +322,8 @@ fn default_labels() -> MenuLabels {
         menu_open_recent: "Open Recent...".into(),
         menu_open_remote_workspace: "Open Remote Workspace...".into(),
         menu_go: "Go".into(),
-        menu_nav_back: "Back".into(),
-        menu_nav_forward: "Forward".into(),
+        menu_nav_back: "← Back".into(),
+        menu_nav_forward: "Forward →".into(),
     }
 }
 
@@ -495,6 +521,18 @@ pub fn run() {
                     let _ = window.set_title_bar_style(TitleBarStyle::Overlay);
                     let _ = window.set_title("");
                 }
+            }
+
+            // The window starts hidden (tauri.conf.json): GTK only takes a
+            // custom titlebar reliably before the window is first shown.
+            if let Some(window) = app.get_webview_window("main") {
+                #[cfg(target_os = "linux")]
+                if let Err(err) = linux_titlebar::install_and_show(&window, MENU_NAV_BACK, MENU_NAV_FORWARD) {
+                    eprintln!("[titlebar] header bar setup failed: {err}");
+                    window.show()?;
+                }
+                #[cfg(not(target_os = "linux"))]
+                window.show()?;
             }
 
             // A file or folder to open was passed on the command line. The

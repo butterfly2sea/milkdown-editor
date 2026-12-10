@@ -206,10 +206,11 @@ html, body {
   transition: background-color 0.2s, border-color 0.2s, color 0.2s;
 }
 
-/* Windows / Linux: the system titlebar stays (Tauri can only merge it with
-   ours on macOS), so this one would just repeat the file name below it. The
-   name and the unsaved dot go into the window title, back / forward into the
-   Go menu. */
+/* Windows / Linux: the window has a native titlebar (Tauri can only merge it
+   with ours on macOS), so this one would just repeat the file name below it.
+   The name and the unsaved dot go into the window title; back / forward into
+   the GTK header bar on Linux and the menu bar on Windows (see
+   src-tauri/src/linux_titlebar.rs). */
 body.platform-windows #titlebar,
 body.platform-linux #titlebar {
   display: none;
