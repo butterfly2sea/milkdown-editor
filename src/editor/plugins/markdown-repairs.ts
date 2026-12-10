@@ -26,7 +26,8 @@ export const remarkPreserveEmptyLine = $remark('remark-preserve-empty-line', () 
  * typed and left the new divider selected — the next keystroke typed over it.
  * This one waits for Enter (Milkdown runs input rules on Enter too, ahead of
  * the keymap), covers `===` as well (see {@link RULE_INPUT}), and puts the
- * cursor on a fresh line below.
+ * cursor on a fresh line below. A divider is always written `---`, whatever
+ * was typed to make it.
  */
 export const insertRuleInputRule = $inputRule((ctx) => new InputRule(RULE_INPUT, (state, _match, start, end) => {
   const $start = state.doc.resolve(start);
@@ -38,7 +39,10 @@ export const insertRuleInputRule = $inputRule((ctx) => new InputRule(RULE_INPUT,
     paragraphSchema.type(ctx).create(),
   ]);
   return tr.setSelection(TextSelection.create(tr.doc, from + 2)).scrollIntoView();
-}));
+// Not undoable: Backspace below a divider always gives `---` (see
+// ruleToTextOnBackspace), rather than the `===` just typed only while that
+// is still the last thing that happened.
+}, { undoable: false }));
 
 interface UndoableInputRule {
   transform: Transform;
@@ -48,11 +52,11 @@ interface UndoableInputRule {
 }
 
 /**
- * Backspace right after an input rule that Enter set off — a divider, but also
- * `#`, `>`, a list marker or a code fence finished with Enter, since Milkdown
- * runs every input rule on Enter. The stock undo puts back the text that was
+ * Backspace right after an input rule that Enter set off — `#`, `>`, a list
+ * marker or a code fence finished with Enter, since Milkdown runs every input
+ * rule on Enter. The stock undo puts back the text that was
  * "typed", which for Enter is a newline character: the paragraph became
- * `---⏎` with the caret after the newline, looked like the start of the next
+ * `#⏎` with the caret after the newline, looked like the start of the next
  * line, and never matched a rule again. This restores the text without it.
  */
 const undoEnterInputRule: Command = (state, dispatch) => {
