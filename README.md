@@ -48,6 +48,8 @@ A Typora-like WYSIWYG Markdown editor built with [Milkdown](https://milkdown.dev
 
 * **Cross-platform** — Windows, macOS, Linux (x86\_64 & ARM64)
 
+* **Phones & Tablets** — A web build (PWA) served next to your WebDAV share for reading the knowledge base on iPhone / iPad: read-only by default, tap to follow links, sidebar drawer, add to the home screen and read offline
+
 ## Usage
 
 ### Editing
@@ -218,6 +220,16 @@ $LSR -f "/Applications/Milkdown Editor.app"
 
 Then set the default app again with `Cmd+I`.
 
+### Phones & Tablets (web build)
+
+The web build is served on the same domain as the WebDAV share (for example `https://dav.example.com/app/` next to `https://dav.example.com/kb/`); open `/app/` in the browser. See [Web Build & Deployment](#web-build--deployment) for how to deploy it.
+
+* The first visit asks for the WebDAV username and password. The username is remembered; the password is kept for the current session only and is asked for again once the page (or the home-screen app) is closed.
+* Workspaces open **read-only**, so a stray tap never changes anything on the server. Tap **Edit** in the status bar to make changes and save them; **Done** saves and goes back to read-only.
+* Tap a link to follow it — no Ctrl needed. The browser's back gesture (edge swipe on iOS, the Android back button) steps back through documents.
+* On narrow screens the sidebar is a drawer: open it with ☰ at the left of the title bar; it closes once you pick a document. While editing, long-press a block to bring up its block handle.
+* In Safari choose *Share → Add to Home Screen* to open it full screen like an app. Workspaces you have opened are cached on the device and stay readable without a network (e.g. in airplane mode).
+
 ### Sidebar · Source Mode · Export · Theme · Language
 
 * `Ctrl+\` toggles the sidebar (file tree + document outline). The file tree tab only appears once a folder is open. Drag its right edge to resize it (the width is remembered); double-click that edge to reset. Long names are truncated with the full name on hover.
@@ -319,6 +331,29 @@ npm run tauri build
 ```
 
 Output will be in `src-tauri/target/release/bundle/`.
+
+### Web Build & Deployment
+
+```bash
+npm run build:web
+```
+
+The output in `dist-web/` expects to live at `/app/`. Serve it as static files on the same domain as the WebDAV share and let the reverse proxy route by path, e.g. with traefik:
+
+```yaml
+http:
+  routers:
+    md-app:
+      rule: Host(`dav.example.com`) && PathPrefix(`/app/`)
+      service: md-app-static
+    webdav:
+      rule: Host(`dav.example.com`) && PathPrefix(`/kb/`)
+      service: webdav
+```
+
+Being same-origin, WebDAV needs no CORS. The web build opens `/kb` on its own origin; set `VITE_WEB_DAV_URL` at build time to use another path. The service worker and *Add to Home Screen* require HTTPS (except on `localhost`).
+
+For local development, `VITE_DEV_DAV_TARGET=http://<webdav-host> npm run dev` proxies `/kb` to that server to mimic the same-origin setup. Design notes: `docs/plans/2026-12-10-mobile-web-design.md`.
 
 ### CI/CD Release
 

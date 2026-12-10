@@ -44,6 +44,8 @@
 
 * **跨平台** — Windows、macOS、Linux（x86\_64 与 ARM64）
 
+* **手机与平板** — 网页版（PWA）与 WebDAV 同域部署，iPhone / iPad 上查阅知识库：默认只读、轻点跟随链接、侧栏抽屉，可添加到主屏幕并离线查看
+
 ## 使用说明
 
 ### 编辑
@@ -207,6 +209,16 @@ $LSR -f "/Applications/Milkdown Editor.app"
 
 之后再用 `Cmd+I` 重新设置一次默认程序。
 
+### 手机与平板（网页版）
+
+网页版与 WebDAV 服务部署在同一域名下（例如 `https://dav.example.com/app/` 与 `https://dav.example.com/kb/`），用浏览器打开 `/app/` 即可，部署方法见下文[网页版构建与部署](#网页版构建与部署)。
+
+* 首次打开时输入 WebDAV 用户名和密码。用户名会被记住；密码只保存在当前会话中，关闭页面（或从后台划掉主屏幕应用）后需要重新输入。
+* 工作区**默认只读**，误触不会改动服务器上的文档。点状态栏的 **编辑** 后才能修改并保存，点 **完成** 会先保存再回到只读。
+* 轻点链接即可跳转，不需要 Ctrl；浏览器的返回手势（iOS 边缘右滑、安卓返回键）在文档之间后退。
+* 窄屏上侧栏收成抽屉，点标题栏左侧的 ☰ 打开，选中文档后自动收起。可编辑时长按某一块才会出现块手柄。
+* 在 Safari 中选择“分享 → 添加到主屏幕”，即可像应用一样全屏打开。看过的工作区会缓存在本机，没有网络时（如飞行模式）仍能只读打开。
+
 ### 侧边栏 · 源码模式 · 导出 · 主题 · 语言
 
 * `Ctrl+\` 切换侧边栏（文件树 + 文档大纲）。文件树 tab 只在打开文件夹后才出现。拖动右边缘可调整宽度（会被记住），双击该边缘恢复默认。过长的文件名会截断显示，悬停可看到全名。
@@ -279,6 +291,29 @@ npm run tauri build
 ```
 
 产物位于 `src-tauri/target/release/bundle/`。
+
+### 网页版构建与部署
+
+```bash
+npm run build:web
+```
+
+产物位于 `dist-web/`，以 `/app/` 为基础路径。把它作为静态文件挂在 WebDAV 服务的同一域名下，由反向代理按路径分流，例如 traefik：
+
+```yaml
+http:
+  routers:
+    md-app:
+      rule: Host(`dav.example.com`) && PathPrefix(`/app/`)
+      service: md-app-static
+    webdav:
+      rule: Host(`dav.example.com`) && PathPrefix(`/kb/`)
+      service: webdav
+```
+
+同源访问不需要给 WebDAV 开 CORS。网页版默认打开同源的 `/kb`，构建时可用 `VITE_WEB_DAV_URL` 改成其他路径。Service worker 与“添加到主屏幕”要求 HTTPS（`localhost` 除外）。
+
+本地调试时，`VITE_DEV_DAV_TARGET=http://<WebDAV 地址> npm run dev` 会把 `/kb` 代理到该服务，模拟同源部署。设计说明见 `docs/plans/2026-12-10-mobile-web-design.md`。
 
 ### CI/CD 发布
 
