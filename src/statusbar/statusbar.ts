@@ -2,6 +2,8 @@ import { i18n } from '../i18n';
 import type { SyncStatus } from '../app/store';
 
 export type ViewMode = 'wysiwyg' | 'source';
+/** The web build's read-only switch; hidden where writes are not gated. */
+export type EditState = 'hidden' | 'locked' | 'unlocked';
 
 export class StatusBar {
   private el: HTMLElement;
@@ -15,6 +17,8 @@ export class StatusBar {
   private modeBtn: HTMLButtonElement;
   private langBtn: HTMLButtonElement;
   private syncBtn: HTMLButtonElement;
+  private editBtn: HTMLButtonElement;
+  private editState: EditState = 'hidden';
   private _viewMode: ViewMode = 'wysiwyg';
   private _lastWordCount = 0;
   private _lastCharCount = 0;
@@ -26,6 +30,7 @@ export class StatusBar {
   public onExport?: (format: 'html' | 'pdf') => void;
   public onViewModeToggle?: (mode: ViewMode) => boolean;
   public onSyncClick?: () => void;
+  public onEditToggle?: () => void;
 
   constructor(container: HTMLElement) {
     this.el = container;
@@ -109,6 +114,13 @@ export class StatusBar {
     this.applyBtnStyles(this.syncBtn);
     this.syncBtn.addEventListener('click', () => this.onSyncClick?.());
 
+    this.editBtn = document.createElement('button');
+    this.editBtn.className = 'statusbar-btn statusbar-edit';
+    this.applyBtnStyles(this.editBtn);
+    this.editBtn.style.display = 'none';
+    this.editBtn.addEventListener('click', () => this.onEditToggle?.());
+
+    this.rightEl.appendChild(this.editBtn);
     this.rightEl.appendChild(this.syncBtn);
     this.rightEl.appendChild(this.langBtn);
     this.rightEl.appendChild(this.themeBtn);
@@ -221,8 +233,22 @@ export class StatusBar {
     this.exportBtn.textContent = i18n.t.export;
     this.exportBtn.title = i18n.t.export;
     this.langBtn.textContent = i18n.lang.toUpperCase();
+    this.renderEditButton();
     this.renderWordCount();
     this.renderCursorPos();
+  }
+
+  setEditState(state: EditState): void {
+    this.editState = state;
+    this.renderEditButton();
+  }
+
+  private renderEditButton(): void {
+    this.editBtn.style.display = this.editState === 'hidden' ? 'none' : '';
+    this.editBtn.classList.toggle('active', this.editState === 'unlocked');
+    const unlocked = this.editState === 'unlocked';
+    this.editBtn.textContent = unlocked ? i18n.t.webReadOnly : i18n.t.webEdit;
+    this.editBtn.title = unlocked ? i18n.t.webReadOnlyTitle : i18n.t.webEditTitle;
   }
 
   private renderWordCount(): void {

@@ -44,6 +44,8 @@ export interface EditorInstance {
    *  restored to the text `original` spells it with. See
    *  {@link preserveSourceBlocks}. */
   preserveSource: (original: string, generated: string) => string;
+  /** The document and its frontmatter card together. */
+  setReadonly: (readonly: boolean) => void;
   destroy: () => Promise<void>;
 }
 
@@ -202,7 +204,12 @@ export async function createEditor(
     await crepe.destroy();
   };
 
-  return { crepe, getMarkdown, setMarkdown, preserveSource, destroy };
+  const setReadonly = (readonly: boolean): void => {
+    crepe.setReadonly(readonly);
+    frontmatter.setReadonly(readonly);
+  };
+
+  return { crepe, getMarkdown, setMarkdown, preserveSource, setReadonly, destroy };
 }
 
 export interface TocEntry {

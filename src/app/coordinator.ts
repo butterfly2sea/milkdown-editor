@@ -24,7 +24,7 @@ import { editWorkspaceSettings, ensureDailyNote, giteaHistoryUrl } from '../work
 import { getWorkspaceSettings } from '../workspace/settings';
 import { locales } from '../i18n/locales';
 import { quickOpen as rankQuickOpen, searchText } from '../workspace/search';
-import { chooseRemoteWorkspace, prepareRemote, reconnect } from '../workspace/remote';
+import { chooseRemoteWorkspace, editGate, prepareRemote, reconnect } from '../workspace/remote';
 import { promptPassword } from '../storage/credentials-prompt';
 import { addRecentFile, addRecentWorkspace, listRecent, removeRecent, type RecentItem } from '../workspace/recent';
 import { readWorkspaceFile, saveWorkspaceFile, WORKSPACE_EXT } from '../workspace/workspace-file';
@@ -466,12 +466,22 @@ export class AppCoordinator {
     }));
   };
 
-  /** A document from a workspace opened off its offline cache can be read but
-   *  not edited; everything else is editable. */
+  /** A document whose storage refuses writes — a workspace opened off its
+   *  offline cache, or the web build before "Edit" — can be read but not
+   *  edited; everything else is editable. */
   const syncReadOnly = () => {
     const path = getCurrentFilePath();
-    editor.crepe.setReadonly(!!path && hasStorageFor(path) && storageFor(path).readOnly);
+    const readonly = !!path && hasStorageFor(path) && storageFor(path).readOnly;
+    editor.setReadonly(readonly);
+    sourceEditor.setReadonly(readonly);
+    const workspace = workspaces.current;
+    const gate = workspace && !workspace.offline ? editGate(workspace) : null;
+    statusBar.setEditState(gate ? (gate.unlocked ? 'unlocked' : 'locked') : 'hidden');
+    if (workspace && fileTree.readOnly !== workspaceReadOnly(workspace)) renderWorkspaceTree(workspace);
   };
+
+  const workspaceReadOnly = (workspace: Workspace) =>
+    hasStorageFor(workspace.rootPath) && storageFor(workspace.rootPath).readOnly;
 
   /** Replace the document on screen with `content`, as the saved state. */
   const loadIntoEditor = (content: string, options?: { keepScroll?: boolean }) => {
@@ -751,7 +761,7 @@ export class AppCoordinator {
   eventManager.addCleanup(appStore.subscribe('currentFilePath', () => refreshKnowledgeViews()));
 
   const renderWorkspaceTree = (workspace: Workspace) => {
-    fileTree.readOnly = workspace.offline;
+    fileTree.readOnly = workspaceReadOnly(workspace);
     fileTree.render(workspace.tree());
     fileTree.setActiveFile(getCurrentFilePath());
     refreshKnowledgeViews();
@@ -1339,6 +1349,17 @@ export class AppCoordinator {
         view.focus();
       });
     });
+  };
+
+  statusBar.onEditToggle = async () => {
+    const workspace = workspaces.current;
+    const gate = workspace ? editGate(workspace) : null;
+    if (!gate) return;
+    // Leaving edit mode must not strand an edit that was never written.
+    if (gate.unlocked && isUnsaved()) await saveFile();
+    if (gate.unlocked && isUnsaved()) return;
+    gate.unlocked = !gate.unlocked;
+    syncReadOnly();
   };
 
   // -- Keyboard shortcuts --

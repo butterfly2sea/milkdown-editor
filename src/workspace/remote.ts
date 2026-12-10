@@ -11,6 +11,8 @@ import { promptPassword } from '../storage/credentials-prompt';
 import { normalizePath } from '../storage/paths';
 import { hasStorageFor, registerStorage } from '../storage/registry';
 import { remotePrefix, remoteStorageId, WebDavStorage } from '../storage/webdav';
+import { WriteGate } from '../storage/write-gate';
+import type { Storage } from '../storage/types';
 import { i18n } from '../i18n';
 import { showForm } from '../ui/modal';
 import { showPicker } from '../ui/picker';
@@ -104,7 +106,7 @@ export async function prepareRemote(descriptor: WorkspaceDescriptor): Promise<Wo
   const rootPath = storage.toPath(remoteRoot);
   const workspace = new Workspace(descriptor, rootPath);
   const cached = await loadCache(rootPath);
-  registerStorage(storage.prefix, storage);
+  registerStorage(storage.prefix, served(storage));
 
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
   workspace.index.onChange(() => {
@@ -155,9 +157,29 @@ export async function reconnect(workspace: Workspace): Promise<void> {
   if (!storage) return;
   const root = await storage.stat(workspace.rootPath);
   if (!root?.isDir) return;
-  registerStorage(storage.prefix, storage);
+  registerStorage(storage.prefix, served(storage));
   workspace.offline = false;
   toast(i18n.t.workspaceReconnected, 'info');
+}
+
+const gates = new Map<string, WriteGate>();
+
+/** What a live remote is registered as: on the web, behind a write gate that
+ *  starts locked and keeps its state across reconnects. */
+function served(storage: WebDavStorage): Storage {
+  if (!isWeb()) return storage;
+  const previous = gates.get(storage.prefix);
+  if (previous?.inner === storage) return previous;
+  const gate = new WriteGate(storage);
+  gate.unlocked = previous?.unlocked ?? false;
+  gates.set(storage.prefix, gate);
+  return gate;
+}
+
+/** The write gate of a remote workspace, on the web build only. */
+export function editGate(workspace: Workspace): WriteGate | null {
+  const prefix = workspace.rootPath.match(/^mdws:\/\/[^/]+/)?.[0];
+  return prefix ? gates.get(prefix) ?? null : null;
 }
 
 /** The "open remote workspace" dialog: pick or add a server, then a folder. */

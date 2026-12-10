@@ -233,6 +233,10 @@ export interface Locale {
   webLoginSubmit: string;
   webLoginMissing: string;
   webLoginCancelled: string;
+  webEdit: string;
+  webEditTitle: string;
+  webReadOnly: string;
+  webReadOnlyTitle: string;
   remoteWorkspaceChooseServer: string;
   remoteWorkspaceNewServer: string;
   remoteWorkspaceInvalidServer: string;
@@ -517,6 +521,10 @@ export const en: Locale = {
   webLoginSubmit: 'Sign in',
   webLoginMissing: 'Enter both the username and the password',
   webLoginCancelled: 'Not signed in — reload the page to sign in',
+  webEdit: 'Edit',
+  webEditTitle: 'Allow changes to be written back to the server',
+  webReadOnly: 'Done',
+  webReadOnlyTitle: 'Back to read-only',
   remoteWorkspaceChooseServer: 'Choose a WebDAV server…',
   remoteWorkspaceNewServer: 'New server…',
   remoteWorkspaceInvalidServer: 'Enter a server URL starting with http(s):// and a username',
@@ -787,6 +795,10 @@ export const zh: Locale = {
   webLoginSubmit: '登录',
   webLoginMissing: '请输入用户名和密码',
   webLoginCancelled: '未登录，刷新页面可重新登录',
+  webEdit: '编辑',
+  webEditTitle: '允许修改并写回服务器',
+  webReadOnly: '完成',
+  webReadOnlyTitle: '回到只读',
   remoteWorkspaceChooseServer: '选择 WebDAV 服务器…',
   remoteWorkspaceNewServer: '新建服务器…',
   remoteWorkspaceInvalidServer: '请填写以 http(s):// 开头的服务器地址和用户名',

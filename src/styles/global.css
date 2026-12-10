@@ -305,3 +305,12 @@ textarea:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -1px;
 }
+
+.statusbar-btn.statusbar-edit {
+  border: 1px solid var(--border-color) !important;
+}
+
+.statusbar-btn.statusbar-edit.active {
+  color: var(--accent) !important;
+  border-color: var(--accent) !important;
+}
