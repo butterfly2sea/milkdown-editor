@@ -242,18 +242,31 @@
   transition: background-color 0.2s, color 0.2s, border-color 0.2s;
 }
 
-.milkdown .cm-editor .cm-activeLineGutter,
-.milkdown .cm-editor .cm-activeLine {
+.milkdown .cm-editor .cm-activeLineGutter {
   background: var(--bg-secondary) !important;
+}
+
+/* The selection layer sits behind the lines (z-index: -2), so an opaque active
+   line hides the selection on every line that holds a cursor — with Alt+J or
+   Alt+click that is every extra selection. */
+.milkdown .cm-editor .cm-activeLine {
+  background: var(--cm-active-line-bg) !important;
 }
 
 .milkdown .cm-editor .cm-cursor {
   border-left-color: var(--text-primary) !important;
 }
 
-.milkdown .cm-editor .cm-selectionBackground,
-.milkdown .cm-editor .cm-content ::selection {
+/* Native ::selection stays hidden (CodeMirror's drawSelection does that) so the
+   drawn layer is the only one painted. A code block that has lost focus keeps
+   its last selection in state; showing it next to the document's real
+   selection made two selections appear at once. */
+.milkdown .cm-editor.cm-focused .cm-selectionBackground {
   background: rgba(var(--accent-rgb, 88, 166, 255), 0.3) !important;
+}
+
+.milkdown .cm-editor:not(.cm-focused) .cm-selectionLayer {
+  display: none;
 }
 
 .milkdown .cm-editor .cm-line {
