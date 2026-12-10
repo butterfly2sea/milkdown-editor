@@ -1,4 +1,5 @@
 import { en, locales, type Locale } from './locales';
+import { withShortcut } from '../utils/shortcut-label';
 
 export type { Locale };
 
@@ -6,6 +7,8 @@ export interface MenuContext {
   workspaceOpen: boolean;
   giteaConfigured: boolean;
   syncEnabled: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
 }
 
 type ChangeListener = (locale: Locale, lang: string) => void;
@@ -14,7 +17,9 @@ class I18n {
   private _lang: string = 'en';
   private _locale: Locale = en;
   private _imageStorageMode: 'base64' | 'local' | 'url' | 'mixed' = 'local';
-  private _menuContext: MenuContext = { workspaceOpen: false, giteaConfigured: false, syncEnabled: false };
+  private _menuContext: MenuContext = {
+    workspaceOpen: false, giteaConfigured: false, syncEnabled: false, canGoBack: false, canGoForward: false,
+  };
   private listeners: ChangeListener[] = [];
 
   get lang(): string {
@@ -72,12 +77,13 @@ class I18n {
   }
 
   /** Commands that need a workspace (or sync) are only in the native menu
-   *  while they can do something. */
-  setMenuContext(context: MenuContext): void {
-    const c = this._menuContext;
-    if (c.workspaceOpen === context.workspaceOpen && c.giteaConfigured === context.giteaConfigured
-      && c.syncEnabled === context.syncEnabled) return;
-    this._menuContext = { ...context };
+   *  while they can do something, and back / forward only enabled while there
+   *  is somewhere to go. Callers pass the part they own. */
+  setMenuContext(context: Partial<MenuContext>): void {
+    const next = { ...this._menuContext, ...context };
+    const keys = Object.keys(next) as Array<keyof MenuContext>;
+    if (keys.every((key) => next[key] === this._menuContext[key])) return;
+    this._menuContext = next;
     this.syncNativeMenu();
   }
 
@@ -126,6 +132,9 @@ class I18n {
           menuSaveWorkspaceFile: this._locale.menuSaveWorkspaceFile,
           menuOpenRecent: this._locale.menuOpenRecent,
           menuOpenRemoteWorkspace: this._locale.menuOpenRemoteWorkspace,
+          menuGo: this._locale.menuGo,
+          menuNavBack: withShortcut(this._locale.navBack, 'Alt+←'),
+          menuNavForward: withShortcut(this._locale.navForward, 'Alt+→'),
         },
       }).then(() => {
         console.log('[i18n] native menu updated successfully');

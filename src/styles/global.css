@@ -206,6 +206,15 @@ html, body {
   transition: background-color 0.2s, border-color 0.2s, color 0.2s;
 }
 
+/* Windows / Linux: the system titlebar stays (Tauri can only merge it with
+   ours on macOS), so this one would just repeat the file name below it. The
+   name and the unsaved dot go into the window title, back / forward into the
+   Go menu. */
+body.platform-windows #titlebar,
+body.platform-linux #titlebar {
+  display: none;
+}
+
 /* macOS: titlebar overlay — add padding for traffic lights */
 body.platform-macos #titlebar {
   padding-left: 78px; /* space for red/yellow/green buttons */
