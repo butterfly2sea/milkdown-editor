@@ -1,4 +1,4 @@
-import { fetch, type ClientOptions } from '@tauri-apps/plugin-http';
+import { platform } from '../platform';
 
 export interface RemoteFileInfo {
   path: string;
@@ -30,8 +30,6 @@ export class PreconditionFailedError extends Error {
 
 const encodePath = (path: string): string =>
   ('/' + path).replace(/\/+/g, '/').split('/').map(encodeURIComponent).join('/');
-
-type TauriRequestInit = RequestInit & ClientOptions;
 
 export class WebDAVClient {
   private baseUrl: string = '';
@@ -251,20 +249,13 @@ export class WebDAVClient {
     body?: string | Uint8Array,
   ): Promise<Response> {
     const url = this.urlFor(path);
-    const init: TauriRequestInit = {
+    return platform.http.fetch(url, {
       method,
       headers: {
         Authorization: this.authHeader,
         ...extraHeaders,
       },
       body: body instanceof Uint8Array ? new Uint8Array(body).buffer : body,
-      connectTimeout: 10000,
-      danger: {
-        acceptInvalidCerts: true,
-        acceptInvalidHostnames: true,
-      },
-    };
-
-    return fetch(url, init);
+    });
   }
 }
