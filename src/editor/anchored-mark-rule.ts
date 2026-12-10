@@ -24,6 +24,11 @@ export const STRIKETHROUGH_RULE = /(?<![\w:/~])(~{1,2})(?![~\s])([^~]*[^~\s])\1$
 /** `==text==`. */
 export const HIGHLIGHT_RULE = /(?<![\w:/=])==([^=\n]+)==$/;
 
+/** `==text==` inside parsed Markdown. Like {@link HIGHLIGHT_RULE}, the text may
+ *  not contain `=` and the delimiters may not touch another `=`, so a run of
+ *  equals signs (`=====`) stays text. */
+export const HIGHLIGHT_SOURCE = /(?<!=)==(?![\s=])([^=]*[^\s=])==(?!=)/g;
+
 /**
  * Turn a delimiter-wrapped match into marked text. The last capture group must
  * be the content. `end` is the caret: the final delimiter character is the one

@@ -13,6 +13,8 @@ import { buildMathMenu } from './plugins/math-insert';
 import { plantumlPlugins } from './plugins/plantuml-plugin';
 import { mermaidPlugins } from './plugins/mermaid-plugin';
 import { highlightPlugins } from './plugins/highlight-plugin';
+import { markdownRepairPlugins, remarkPreserveEmptyLine } from './plugins/markdown-repairs';
+import { insertHrInputRule, remarkPreserveEmptyLinePlugin as upstreamPreserveEmptyLine } from '@milkdown/kit/preset/commonmark';
 import { anchoredInputRules, unanchoredUpstreamRules } from './plugins/anchored-input-rules';
 import { createSearchPlugin } from './search';
 import { createFrontmatterCard, splitFrontmatter, composeFrontmatter } from './frontmatter';
@@ -126,6 +128,9 @@ export async function createEditor(
     crepe.editor.use(plugin);
   }
   await crepe.editor.remove(unanchoredUpstreamRules);
+  await crepe.editor.remove([upstreamPreserveEmptyLine, insertHrInputRule].flat());
+  crepe.editor.use(remarkPreserveEmptyLine);
+  crepe.editor.use(markdownRepairPlugins);
   crepe.editor.use(anchoredInputRules);
   crepe.editor.use(formatShortcutPlugin);
   // After Crepe's own features, so this replaces its `image-block` schema.
