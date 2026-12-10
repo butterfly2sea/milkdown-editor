@@ -20,14 +20,18 @@ export async function installServiceWorker(davPathname: string): Promise<void> {
   try {
     const url = `${import.meta.env.BASE_URL}sw.js?dav=${encodeURIComponent(davPathname)}`;
     await navigator.serviceWorker.register(url, { scope: import.meta.env.BASE_URL });
-    if (navigator.serviceWorker.controller) return;
-    await new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, 3000);
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        clearTimeout(timer);
-        resolve();
-      }, { once: true });
-    });
+    if (!navigator.serviceWorker.controller) {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 3000);
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          clearTimeout(timer);
+          resolve();
+        }, { once: true });
+      });
+    }
+    // Scripts and styles fetched before the worker took over were never cached.
+    const loaded = performance.getEntriesByType('resource').map((entry) => entry.name);
+    navigator.serviceWorker.controller?.postMessage({ type: 'cache-shell', urls: loaded });
   } catch (err) {
     console.warn('[sw] registration failed:', err);
   }

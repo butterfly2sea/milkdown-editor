@@ -25,6 +25,20 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
+// What the page loaded before this worker controlled it never passed through
+// the fetch handler; the page sends the list so a first visit is enough to
+// start offline next time.
+self.addEventListener('message', (event) => {
+  const data = event.data;
+  if (data?.type !== 'cache-shell' || !Array.isArray(data.urls)) return;
+  const urls = data.urls.filter((url) => typeof url === 'string' && url.startsWith(scope.href));
+  event.waitUntil(caches.open(SHELL_CACHE).then(async (cache) => {
+    for (const url of urls) {
+      if (!(await cache.match(url))) await cache.add(url).catch(() => undefined);
+    }
+  }));
+});
+
 function askForAuth(client) {
   return new Promise((resolve) => {
     const channel = new MessageChannel();
