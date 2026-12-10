@@ -1588,8 +1588,8 @@ export class AppCoordinator {
           void revealCurrentFile();
         },
         [MenuEvents.TOGGLE_SIDEBAR]: () => toggleSidebar(),
-        [MenuEvents.NAV_BACK]: () => { void goBack(); },
-        [MenuEvents.NAV_FORWARD]: () => { void goForward(); },
+        [MenuEvents.NAV_BACK]: () => navigate('back'),
+        [MenuEvents.NAV_FORWARD]: () => navigate('forward'),
         [MenuEvents.TOGGLE_THEME]: () => toggleTheme(),
         [MenuEvents.TOGGLE_FULLSCREEN]: async () => {
           const { getCurrentWindow } = await import('@tauri-apps/api/window');
