@@ -1,6 +1,9 @@
 import { withShortcut } from '../utils/shortcut-label';
 import { i18n } from '../i18n';
 
+const MENU_ICON =
+  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+  'stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
 const ARROW_LEFT =
   '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
   'stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
@@ -19,8 +22,12 @@ export class TitleBar {
   private backBtn: HTMLButtonElement;
   private forwardBtn: HTMLButtonElement;
 
+  private menuBtn: HTMLButtonElement;
+
   /** Set by the coordinator, which owns the document history. */
   onNavigate?: (direction: 'back' | 'forward') => void;
+  /** The sidebar button, shown only where the sidebar is a drawer. */
+  onToggleSidebar?: () => void;
 
   constructor(container: HTMLElement) {
     this.el = container;
@@ -32,7 +39,12 @@ export class TitleBar {
     this.navEl.className = 'titlebar-nav';
     this.backBtn = this.createNavButton(ARROW_LEFT, 'back');
     this.forwardBtn = this.createNavButton(ARROW_RIGHT, 'forward');
-    this.navEl.append(this.backBtn, this.forwardBtn);
+    this.menuBtn = document.createElement('button');
+    this.menuBtn.className = 'titlebar-nav-btn titlebar-menu-btn';
+    this.menuBtn.innerHTML = MENU_ICON;
+    this.menuBtn.title = i18n.t.sidebarShow;
+    this.menuBtn.addEventListener('click', () => this.onToggleSidebar?.());
+    this.navEl.append(this.menuBtn, this.backBtn, this.forwardBtn);
     this.setNavState(false, false);
 
     this.dotEl = document.createElement('span');
@@ -56,6 +68,7 @@ export class TitleBar {
       }
       this.backBtn.title = withShortcut(i18n.t.navBack, 'Alt+←');
       this.forwardBtn.title = withShortcut(i18n.t.navForward, 'Alt+→');
+      this.menuBtn.title = i18n.t.sidebarShow;
     });
   }
 

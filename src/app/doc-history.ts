@@ -20,6 +20,9 @@ export class DocHistory {
 
   /** Fired whenever the buttons' enabled state could have changed. */
   onChange?: () => void;
+  /** Fired when a new place is recorded, i.e. on a navigation that is
+   *  neither back nor forward. */
+  onPush?: () => void;
 
   get canGoBack(): boolean {
     return this.back.length > 0;
@@ -37,6 +40,7 @@ export class DocHistory {
     this.back.push(from);
     if (this.back.length > LIMIT) this.back.shift();
     this.forward.length = 0;
+    this.onPush?.();
     this.onChange?.();
   }
 

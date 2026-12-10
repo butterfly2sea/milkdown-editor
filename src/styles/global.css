@@ -314,3 +314,66 @@ textarea:focus-visible {
   color: var(--accent) !important;
   border-color: var(--accent) !important;
 }
+
+/* Notch and home indicator on phones opened full screen from the home screen
+   (`viewport-fit=cover`); zero everywhere else. */
+#titlebar { padding-top: env(safe-area-inset-top); height: calc(36px + env(safe-area-inset-top)); }
+#statusbar { padding-bottom: env(safe-area-inset-bottom); height: calc(28px + env(safe-area-inset-bottom)); }
+
+/* Only where the sidebar is a drawer, see the narrow layout below. */
+.titlebar-nav .titlebar-menu-btn { display: none; visibility: visible; }
+.sidebar-backdrop { display: none; }
+
+/* Phones and narrow tablets: the sidebar becomes a drawer over the text
+   instead of squeezing it. */
+@media (max-width: 768px) {
+  .titlebar-nav .titlebar-menu-btn { display: flex; }
+  .titlebar-name { max-width: calc(100vw - 160px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  #sidebar,
+  #sidebar.open {
+    position: fixed;
+    top: calc(36px + env(safe-area-inset-top));
+    bottom: 0;
+    left: 0;
+    width: min(85vw, 320px) !important;
+    z-index: 40;
+    transform: translateX(-105%);
+    transition: transform 0.2s ease, background-color 0.2s, border-color 0.2s;
+  }
+  #sidebar.open { transform: none; }
+  #sidebar .sidebar-resizer { display: none; }
+
+  #sidebar.open ~ .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 39;
+    background: rgba(0, 0, 0, 0.3);
+  }
+
+  #editor-root,
+  [data-page-margin] #editor-root { padding-left: 0; padding-right: 0; }
+  #editor-root .milkdown .ProseMirror,
+  [data-page-margin] #editor-root .milkdown .ProseMirror {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+
+  .statusbar-left > span { display: none; }
+
+  /* No gutter to hold the handle beside the block, so it sits above it. */
+  #editor-root .milkdown .milkdown-block-handle {
+    left: 4px !important;
+    transform: translateY(-100%);
+    background: var(--bg-primary);
+    border-radius: 6px;
+    box-shadow: var(--shadow-md);
+  }
+}
+
+/* Touch screens have no hover, so the block handle would stick to whatever
+   was tapped last; it shows only after a long press. */
+@media (pointer: coarse) {
+  #editor-root:not(.block-handle-armed) .milkdown-block-handle { display: none !important; }
+}

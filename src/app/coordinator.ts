@@ -50,6 +50,8 @@ import { toast } from '../ui/toast';
 import { ReadOnlyStorageError } from '../storage/types';
 import { isWeb, platform } from '../platform';
 import { webDavUrl, webWorkspace } from '../workspace/web-entry';
+import { mirrorToBrowserHistory } from './browser-history';
+import { installTouchBlockHandle } from '../editor/touch-block-handle';
 import { installServiceWorker } from '../platform/service-worker';
 import {
   convertImageStorage,
@@ -622,9 +624,17 @@ export class AppCoordinator {
     else if (result === 'failed') docHistory.dropForward();
   };
 
-  titleBar.onNavigate = (direction) => {
-    void (direction === 'back' ? goBack() : goForward());
+  const browserHistory = isWeb() ? mirrorToBrowserHistory(docHistory, { back: goBack, forward: goForward }) : null;
+  if (browserHistory) eventManager.addCleanup(() => browserHistory.dispose());
+
+  /** Every back/forward trigger goes through here, so on the web the
+   *  browser's history and the app's stay one stack. */
+  const navigate = (direction: 'back' | 'forward') => {
+    if (browserHistory) browserHistory.go(direction);
+    else void (direction === 'back' ? goBack() : goForward());
   };
+
+  titleBar.onNavigate = navigate;
 
   // Mouse back/forward. Handled on mousedown, and the default suppressed on
   // both events: the WebView otherwise reads them as browser history and
@@ -632,7 +642,7 @@ export class AppCoordinator {
   eventManager.on(window, 'mousedown', (e) => {
     if (e.button !== 3 && e.button !== 4) return;
     e.preventDefault();
-    void (e.button === 3 ? goBack() : goForward());
+    navigate(e.button === 3 ? 'back' : 'forward');
   });
   eventManager.on(window, 'auxclick', (e) => {
     if (e.button === 3 || e.button === 4) e.preventDefault();
@@ -753,8 +763,8 @@ export class AppCoordinator {
     workspaces,
     getCurrentPath: getCurrentFilePath,
     open: (path, anchor) => { void openFile(path, { anchor }); },
-    back: () => { void goBack(); },
-    forward: () => { void goForward(); },
+    back: () => navigate('back'),
+    forward: () => navigate('forward'),
     onCurrentChange: (listener) => appStore.subscribe('currentFilePath', () => listener()),
   });
   const refreshKnowledgeViews = knowledgeViews.refresh;
@@ -1116,6 +1126,20 @@ export class AppCoordinator {
     sidebarEl.classList.toggle('open');
   };
 
+  // Where the sidebar is a drawer over the text (see the narrow layout in
+  // global.css), it gets out of the way once a document is chosen.
+  const drawerLayout = window.matchMedia('(max-width: 768px)');
+  const backdrop = document.createElement('div');
+  backdrop.className = 'sidebar-backdrop';
+  backdrop.addEventListener('click', () => sidebarEl.classList.remove('open'));
+  sidebarEl.after(backdrop);
+  eventManager.addCleanup(() => backdrop.remove());
+  titleBar.onToggleSidebar = toggleSidebar;
+  eventManager.addCleanup(appStore.subscribe('currentFilePath', () => {
+    if (drawerLayout.matches) sidebarEl.classList.remove('open');
+  }));
+  eventManager.addCleanup(installTouchBlockHandle(root));
+
   // -- Source / WYSIWYG toggle --
 
   // Source mode lives *inside* #editor-root, as a sibling of `.milkdown`. It
@@ -1383,8 +1407,8 @@ export class AppCoordinator {
     zoomOut: () => zoom.zoomOut(),
     zoomReset: () => zoom.reset(),
     localizeImages: () => { if (platform.localFiles) void changeImageStorage('local'); },
-    navBack: () => { void goBack(); },
-    navForward: () => { void goForward(); },
+    navBack: () => navigate('back'),
+    navForward: () => navigate('forward'),
     quickOpen: () => { void showQuickOpen(); },
     searchWorkspace: () => { void showWorkspaceSearch(); },
   });
