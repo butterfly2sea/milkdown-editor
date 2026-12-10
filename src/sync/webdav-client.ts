@@ -28,6 +28,17 @@ export class PreconditionFailedError extends Error {
   }
 }
 
+/** The decoded path of a PROPFIND `href`. Servers may answer with a full URL
+ *  (RFC 4918 allows it), and behind a reverse proxy its host is often the
+ *  backend's own rather than the one the request went to. */
+export function hrefPathname(href: string, baseUrl: string): string {
+  try {
+    return decodeURIComponent(new URL(href.trim(), baseUrl).pathname);
+  } catch {
+    return decodeURIComponent(href.trim());
+  }
+}
+
 const encodePath = (path: string): string =>
   ('/' + path).replace(/\/+/g, '/').split('/').map(encodeURIComponent).join('/');
 
@@ -102,7 +113,7 @@ export class WebDAVClient {
       // Extract href
       const hrefEl = responseEl.getElementsByTagNameNS(davNs, 'href')[0];
       if (!hrefEl?.textContent) continue;
-      const href = decodeURIComponent(hrefEl.textContent);
+      const href = hrefPathname(hrefEl.textContent, this.baseUrl);
 
       // Skip the directory entry itself by comparing normalized paths
       const hrefClean = href.replace(/\/+$/, '') || '/';
