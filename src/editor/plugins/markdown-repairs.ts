@@ -21,11 +21,11 @@ export const remarkPreserveEmptyLine = $remark('remark-preserve-empty-line', () 
 });
 
 /**
- * Replaces Milkdown's `insertHrInputRule`, which left the new divider selected
- * and no line after it — the very next keystroke typed over the divider, so
- * `---` followed by text lost the divider. This one puts the cursor on a fresh
- * line below, and also covers Enter and `===` (see {@link RULE_INPUT}).
- * Milkdown runs input rules on Enter too, ahead of the keymap.
+ * Replaces Milkdown's `insertHrInputRule`, which fired the moment `---` was
+ * typed and left the new divider selected — the next keystroke typed over it.
+ * This one waits for Enter (Milkdown runs input rules on Enter too, ahead of
+ * the keymap), covers `===` as well (see {@link RULE_INPUT}), and puts the
+ * cursor on a fresh line below.
  */
 export const insertRuleInputRule = $inputRule((ctx) => new InputRule(RULE_INPUT, (state, _match, start, end) => {
   const $start = state.doc.resolve(start);

@@ -9,13 +9,14 @@ interface MdNode {
 }
 
 /**
- * What turns a line into a divider as it is typed, matched against the text
- * before the cursor plus the key just typed (`\n` for Enter): `---` at once;
- * `***` and `___` once followed by a space, since they also start emphasis;
- * any run of three or more `-`, `*`, `_` or `=` on Enter. `=====` is not a
- * thematic break in CommonMark, but authors write it as one and expect a line.
+ * What turns a line into a divider, matched against the text before the cursor
+ * plus the key just typed (`\n` for Enter): a line of three or more `-`, `*`,
+ * `_` or `=`, and only once Enter is pressed — converting as soon as `---` is
+ * typed left no way to write a longer run, or anything starting with one.
+ * `=====` is not a thematic break in CommonMark, but authors write it as one
+ * and expect a line.
  */
-export const RULE_INPUT = /^(?:---|\*\*\*\s|___\s|([-*_=])\1{2,}\n)$/;
+export const RULE_INPUT = /^([-*_=])\1{2,}\n$/;
 
 const EQUALS_LINE = /^\s*={3,}\s*$/;
 
