@@ -48,6 +48,9 @@ import { ShortcutManager } from './shortcut-manager';
 import { AppStore } from './store';
 import { toast } from '../ui/toast';
 import { ReadOnlyStorageError } from '../storage/types';
+import { isWeb, platform } from '../platform';
+import { webDavUrl, webWorkspace } from '../workspace/web-entry';
+import { installServiceWorker } from '../platform/service-worker';
 import {
   convertImageStorage,
   detectImageStorageState,
@@ -645,7 +648,7 @@ export class AppCoordinator {
   };
 
   const saveAs = async (): Promise<boolean> => {
-    if (imageStorageConversionBusy()) return false;
+    if (imageStorageConversionBusy() || !platform.localFiles) return false;
 
     // Pick the destination first: writing over a file another window is editing
     // would be exactly the double-edit the registry exists to prevent.
@@ -704,7 +707,8 @@ export class AppCoordinator {
   };
 
   const newFile = () => {
-    if (imageStorageConversionBusy()) return;
+    // An untitled document could only be saved to a local file.
+    if (imageStorageConversionBusy() || !platform.localFiles) return;
     if (isUnsaved()) {
       if (!confirm(i18n.t.unsavedWarning)) return;
     }
@@ -1342,7 +1346,7 @@ export class AppCoordinator {
   const shortcutManager = new ShortcutManager({
     save: saveFile,
     saveAs,
-    open: () => openFile(),
+    open: () => { if (platform.localFiles) void openFile(); else void showQuickOpen(); },
     newFile,
     toggleSidebar,
     toggleTheme,
@@ -1357,7 +1361,7 @@ export class AppCoordinator {
     zoomIn: () => zoom.zoomIn(),
     zoomOut: () => zoom.zoomOut(),
     zoomReset: () => zoom.reset(),
-    localizeImages: () => changeImageStorage('local'),
+    localizeImages: () => { if (platform.localFiles) void changeImageStorage('local'); },
     navBack: () => { void goBack(); },
     navForward: () => { void goForward(); },
     quickOpen: () => { void showQuickOpen(); },
@@ -1704,6 +1708,19 @@ export class AppCoordinator {
         dropOverlay.remove();
       };
     }));
+  }
+
+  if (isWeb()) {
+    let last: WorkspaceDescriptor | null = null;
+    try {
+      last = JSON.parse(localStorage.getItem(LAST_WORKSPACE_KEY) ?? 'null') as WorkspaceDescriptor | null;
+    } catch {
+      last = null;
+    }
+    await installServiceWorker(new URL(webDavUrl()).pathname);
+    const descriptor = await webWorkspace(last);
+    if (descriptor) await openWorkspace(descriptor);
+    else toast(i18n.t.webLoginCancelled, 'warn');
   }
 }
 

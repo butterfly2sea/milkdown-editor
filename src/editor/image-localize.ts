@@ -6,6 +6,7 @@ import type { EditorView } from '@milkdown/kit/prose/view';
 import type { Crepe } from '@milkdown/crepe';
 import type { ImageStorageMode } from './image-storage';
 import { hasStorageFor, storageFor } from '../storage/registry';
+import { isRemotePath } from '../storage/paths';
 import {
   baseName,
   bytesToDataUrl,
@@ -47,14 +48,15 @@ function insertImageBlocks(view: EditorView, sources: string[], pos?: number): b
 
 /** A URL the webview can load for a stored image or video source: remote and
  *  inline sources as they are, workspace paths through their storage (the
- *  asset protocol locally, the authenticated `mdav` proxy for WebDAV). */
+ *  asset protocol locally; for WebDAV the authenticated `mdav` proxy on the
+ *  desktop and the service worker on the web). */
 export function toDisplayUrl(url: string, mdPath: string | null): string {
   if (!url) return url;
   if (/^(https?:|data:|blob:|asset:|mdav:)/i.test(url)) return url;
-  if (!isTauri()) return url;
   const abs = resolveLocalPath(url, mdPath);
   if (!abs) return url;
-  return hasStorageFor(abs) ? storageFor(abs).displayUrl(abs) : convertFileSrc(abs);
+  if (hasStorageFor(abs) && (isTauri() || isRemotePath(abs))) return storageFor(abs).displayUrl(abs);
+  return isTauri() ? convertFileSrc(abs) : url;
 }
 
 /** Config for Crepe's ImageBlock feature. */
