@@ -1,4 +1,5 @@
 mod doc_registry;
+mod local_fs;
 mod reveal;
 mod credentials;
 mod webdav_proxy;
@@ -492,6 +493,8 @@ pub fn run() {
             set_window_theme,
             open_url,
             take_pending_file,
+            local_fs::local_list_dir,
+            local_fs::local_read_file,
             doc_registry::claim_document,
             doc_registry::release_document,
             doc_registry::focus_document_owner,
