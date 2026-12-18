@@ -66,10 +66,7 @@ export class StatusBar {
       if (this._viewMode !== 'source') this.modeBtn.style.background = 'transparent';
     });
     this.modeBtn.addEventListener('click', () => {
-      const nextMode = this._viewMode === 'wysiwyg' ? 'source' : 'wysiwyg';
-      if (this.onViewModeToggle?.(nextMode) === false) return;
-      this._viewMode = nextMode;
-      this.updateModeButton();
+      this.setViewMode(this._viewMode === 'wysiwyg' ? 'source' : 'wysiwyg');
     });
 
     this.wordCountEl = document.createElement('span');
@@ -136,6 +133,15 @@ export class StatusBar {
 
   get viewMode(): ViewMode {
     return this._viewMode;
+  }
+
+  /** Switch modes as the toggle button does. @returns whether the switch happened. */
+  setViewMode(mode: ViewMode): boolean {
+    if (mode === this._viewMode) return true;
+    if (this.onViewModeToggle?.(mode) === false) return false;
+    this._viewMode = mode;
+    this.updateModeButton();
+    return true;
   }
 
   updateWordCount(markdown: string): void {

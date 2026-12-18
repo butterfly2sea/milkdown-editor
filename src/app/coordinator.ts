@@ -195,6 +195,15 @@ export class AppCoordinator {
 
   // Initialize editor (use let + reassign to avoid referencing before init)
   let editorReady = false;
+
+  /** Characters above which a document opens in source mode. Building one of
+   *  1 MB in the WYSIWYG editor took about 5 s and 1.3 GB in WebKitGTK, and
+   *  every keystroke after that around 100 ms. */
+  const LARGE_DOC_CHARS = 500_000;
+  /** The WYSIWYG editor does not hold the open document (it opened in source mode for being large). */
+  let wysiwygStale = false;
+  /** Source mode is on because a large document switched to it, not by choice. */
+  let sourceForLargeDoc = false;
   let onContentChange: (() => void) | null = null;
   let editorInstance: Awaited<ReturnType<typeof createEditor>> | null = null;
   const markEditorReady = () => {
@@ -485,13 +494,40 @@ export class AppCoordinator {
   const workspaceReadOnly = (workspace: Workspace) =>
     hasStorageFor(workspace.rootPath) && storageFor(workspace.rootPath).readOnly;
 
+  /** Put `content` on screen and record how the editor holding it serializes
+   *  it as the baseline. A document above {@link LARGE_DOC_CHARS} skips the
+   *  WYSIWYG editor and opens in source mode; the next ordinary document goes
+   *  back to WYSIWYG if this is what switched away from it. */
+  const showDocument = (content: string): void => {
+    const large = content.length > LARGE_DOC_CHARS;
+    if (large && statusBar.viewMode !== 'source' && statusBar.setViewMode('source')) {
+      sourceForLargeDoc = true;
+      statusBar.showMessage(i18n.t.largeDocSourceMode.replace('{size}', content.length.toLocaleString()), 'info', 6000);
+    } else if (!large && sourceForLargeDoc) {
+      // Emptied first, so switching back does not build the large document
+      // in the WYSIWYG editor only to replace it right after.
+      sourceEditor.value = '';
+      statusBar.setViewMode('wysiwyg');
+      sourceForLargeDoc = false;
+    }
+    if (large && sourceEditor.isVisible) {
+      // Also releases the previous document's nodes.
+      editor.setMarkdown('');
+      wysiwygStale = true;
+      fileManager.setNormalizedBaseline(content);
+    } else {
+      editor.setMarkdown(content);
+      wysiwygStale = false;
+      fileManager.setNormalizedBaseline(editor.getMarkdown());
+    }
+    if (sourceEditor.isVisible) sourceEditor.value = content;
+  };
+
   /** Replace the document on screen with `content`, as the saved state. */
   const loadIntoEditor = (content: string, options?: { keepScroll?: boolean }) => {
     const scrollTop = scrollerEl().scrollTop;
     editorReady = false;  // Suppress onChange during load
-    editor.setMarkdown(content);
-    fileManager.setNormalizedBaseline(editor.getMarkdown());
-    if (sourceEditor.isVisible) sourceEditor.value = content;
+    showDocument(content);
     updateImageStorageState(detectImageStorageState(editor.crepe) ?? 'local');
     if (options?.keepScroll) {
       requestAnimationFrame(() => { scrollerEl().scrollTop = scrollTop; });
@@ -580,13 +616,11 @@ export class AppCoordinator {
     }
 
     editorReady = false;  // Suppress onChange during load
-    editor.setMarkdown(content);
-    // Reformatting done by the round-trip through the editor's AST is not an
-    // edit; without this the file opens dirty and auto-save writes it back.
-    fileManager.setNormalizedBaseline(editor.getMarkdown());
-    // Source mode holds its own copy of the document; without this it would
-    // keep showing (and, on save, write back) the previous file.
-    if (sourceEditor.isVisible) sourceEditor.value = content;
+    // Records the editor's own serialization as the baseline: reformatting by
+    // the round-trip through its AST is not an edit, and without it the file
+    // would open dirty and auto-save would write it back. Also hands source
+    // mode its copy, or it would keep showing (and save) the previous file.
+    showDocument(content);
     updateImageStorageState(detectImageStorageState(editor.crepe) ?? 'local');
     syncReadOnly();
     addRecentFile(target, isRemotePath(target) ? workspaces.current?.descriptor : undefined);
@@ -1186,7 +1220,15 @@ export class AppCoordinator {
       const md = sourceEditor.value;
       sourceEditor.hide();
       if (editorDiv) editorDiv.style.display = '';
-      if (md !== editor.getMarkdown()) editor.setMarkdown(md, { addToHistory: true });
+      if (wysiwygStale) {
+        // The WYSIWYG editor never held this document (it was too large), so
+        // there is no earlier state an undo step could go back to.
+        editor.setMarkdown(md);
+        wysiwygStale = false;
+        sourceForLargeDoc = false;
+      } else if (md !== editor.getMarkdown()) {
+        editor.setMarkdown(md, { addToHistory: true });
+      }
       updateImageStorageState(detectImageStorageState(editor.crepe) ?? imageStorageState);
     }
     searchBar.setTarget(mode === 'source' ? 'source' : 'wysiwyg');

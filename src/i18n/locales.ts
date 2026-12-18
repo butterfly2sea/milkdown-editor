@@ -32,6 +32,7 @@ export interface Locale {
   createFolderFailed: string;
   folderOpenFailed: string;
   fileOpenFailed: string;
+  largeDocSourceMode: string;
   fileTreeRefreshFailed: string;
   webdavNotConfigured: string;
   empty: string;
@@ -362,6 +363,7 @@ export const en: Locale = {
   createFolderFailed: 'Failed to create folder',
   folderOpenFailed: 'Failed to open folder',
   fileOpenFailed: 'Failed to open file',
+  largeDocSourceMode: 'Large document ({size} characters) opened in source mode to keep editing smooth. Switch to WYSIWYG any time with </>.',
   fileTreeRefreshFailed: 'Failed to refresh files',
   webdavNotConfigured: 'Configure WebDAV in Settings',
   empty: '(empty)',
@@ -640,6 +642,7 @@ export const zh: Locale = {
   createFolderFailed: '创建文件夹失败',
   folderOpenFailed: '打开文件夹失败',
   fileOpenFailed: '打开文件失败',
+  largeDocSourceMode: '文档较大（{size} 字符），已用源码模式打开以保证编辑流畅，可随时点 </> 切换到所见即所得。',
   fileTreeRefreshFailed: '刷新文件列表失败',
   webdavNotConfigured: '请先在设置中配置 WebDAV',
   empty: '空',

@@ -42,7 +42,7 @@ A Typora-like WYSIWYG Markdown editor built with [Milkdown](https://milkdown.dev
 
 * **Themes** — Light and dark mode with smooth transitions
 
-* **Source Mode** — Toggle between WYSIWYG and a CodeMirror 6 raw Markdown editor
+* **Source Mode** — Toggle between WYSIWYG and a CodeMirror 6 raw Markdown editor; documents over 500,000 characters open in source mode so they stay fast to edit, and can still be switched to WYSIWYG
 
 * **i18n** — English and Chinese, auto-detects system language, extensible
 
