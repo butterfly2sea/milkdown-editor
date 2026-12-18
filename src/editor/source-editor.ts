@@ -21,7 +21,6 @@ import {
   dropCursor,
 } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-import { markdown } from '@codemirror/lang-markdown';
 import { syntaxHighlighting, defaultHighlightStyle, indentOnInput } from '@codemirror/language';
 import { oneDarkHighlightStyle } from '@codemirror/theme-one-dark';
 import { highlightSelectionMatches } from '@codemirror/search';
@@ -111,6 +110,11 @@ export class SourceEditor {
   /** Only here so {@link value} can empty the undo stack; see the setter. */
   private historyCompartment = new Compartment();
   private readOnlyCompartment = new Compartment();
+  /** Markdown highlighting, filled in the first time the editor is shown: the
+   *  language pulls in the HTML, CSS and JavaScript grammars for embedded
+   *  code, which most sessions never need. */
+  private languageCompartment = new Compartment();
+  private languageLoad: Promise<void> | null = null;
   private themeObserver: MutationObserver;
   /** Guards the update listener while `value` is assigned programmatically, so
    *  loading a file does not look like the user typing. */
@@ -132,7 +136,7 @@ export class SourceEditor {
       dropCursor(),
       indentOnInput(),
       EditorView.lineWrapping,
-      markdown(),
+      this.languageCompartment.of([]),
       this.appearanceCompartment.of(appearanceFor(isDarkTheme())),
       highlightSelectionMatches(),
       cmSearchHighlight,
@@ -204,6 +208,9 @@ export class SourceEditor {
   }
 
   show(): void {
+    this.languageLoad ??= import('@codemirror/lang-markdown').then(({ markdown }) => {
+      this.editorView.dispatch({ effects: this.languageCompartment.reconfigure(markdown()) });
+    }).catch((err) => console.warn('[source] markdown language failed to load:', err));
     this.visible = true;
     this.wrapper.style.display = 'block';
     // The view measured itself while hidden (zero height), so line heights and

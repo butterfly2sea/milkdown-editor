@@ -33,7 +33,6 @@ import { baseName, isRemotePath, rootPrefix } from '../storage/paths';
 import type { Workspace, WorkspaceDescriptor } from '../workspace/workspace';
 import { hasStorageFor, storageFor } from '../storage/registry';
 import { FileTree } from '../sidebar/file-tree';
-import { exportHTML } from '../file/export-html';
 
 import { i18n } from '../i18n';
 import { initPlantUMLServerFromStorage, showSettingsModal, setOnSyncConfigChange, setOnAutoSaveConfigChange } from '../settings/settings-modal';
@@ -1196,17 +1195,20 @@ export class AppCoordinator {
   // -- Status bar callbacks --
 
   statusBar.onThemeToggle = toggleTheme;
-  statusBar.onExport = async (format) => {
-    if (format === 'html') {
-      const theme = (document.documentElement.getAttribute('data-theme') || 'light') as 'light' | 'dark';
-      const title = getCurrentFileName();
-      try {
-        await exportHTML(getContent(), theme, title);
-      } catch (err) {
-        console.error('[export] html failed:', err);
-        toast(i18n.t.exportFailed, 'error');
-      }
+  // Loaded on first use: the HTML exporter pulls in marked and every
+  // highlight.js language, about a third of the bundle otherwise parsed at startup.
+  const exportCurrentAsHTML = async () => {
+    const theme = (document.documentElement.getAttribute('data-theme') || 'light') as 'light' | 'dark';
+    try {
+      const { exportHTML } = await import('../file/export-html');
+      await exportHTML(getContent(), theme, getCurrentFileName());
+    } catch (err) {
+      console.error('[export] html failed:', err);
+      toast(i18n.t.exportFailed, 'error');
     }
+  };
+  statusBar.onExport = async (format) => {
+    if (format === 'html') await exportCurrentAsHTML();
   };
 
   // -- Per-document image storage --
@@ -1551,13 +1553,7 @@ export class AppCoordinator {
         [MenuEvents.SEARCH_WORKSPACE]: () => { void showWorkspaceSearch(); },
         [MenuEvents.SAVE]: () => saveFile(),
         [MenuEvents.SAVE_AS]: () => saveAs(),
-        [MenuEvents.EXPORT_HTML]: () => {
-          const theme = (document.documentElement.getAttribute('data-theme') || 'light') as 'light' | 'dark';
-          exportHTML(getContent(), theme, getCurrentFileName()).catch((err) => {
-            console.error('[export] html failed:', err);
-            toast(i18n.t.exportFailed, 'error');
-          });
-        },
+        [MenuEvents.EXPORT_HTML]: () => { void exportCurrentAsHTML(); },
         [MenuEvents.UNDO]: () => editorUndo(editor.crepe),
         [MenuEvents.REDO]: () => editorRedo(editor.crepe),
         [MenuEvents.FIND]: () => searchBar.show(false),
