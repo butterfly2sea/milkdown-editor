@@ -1,4 +1,4 @@
-// Bundles each tests/*.test.ts with the esbuild that Vite already ships and
+// Bundles each tests/*.test.ts with esbuild and
 // runs the result under Node's built-in test runner, so pure modules get unit
 // tests without adding a test framework dependency.
 import { build } from 'esbuild';
