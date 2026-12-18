@@ -1,27 +1,26 @@
 // An interactive force-directed graph drawn on a canvas: drag nodes (they stay
 // where dropped until double-clicked), wheel to zoom, drag the background to
 // pan, hover to light up a node's neighbours, click to open. d3-force does the
-// layout; drawing and input are handled here to keep full control over theme,
-// CJK labels and size.
+// layout in a worker (graph-layout.worker.ts); drawing and input are handled
+// here to keep full control over theme, CJK labels and size.
 
-import {
-  forceCollide,
-  forceLink,
-  forceManyBody,
-  forceSimulation,
-  forceX,
-  forceY,
-  type Simulation,
-  type SimulationLinkDatum,
-  type SimulationNodeDatum,
-} from 'd3-force';
 import type { GraphData, GraphNode } from './graph-data';
+import { STRIDE, type LayoutRequest, type LayoutResponse } from './graph-layout-protocol';
 
-interface SimNode extends SimulationNodeDatum, GraphNode {
+interface SimNode extends GraphNode {
   radius: number;
   pinned: boolean;
+  x?: number;
+  y?: number;
+  vx?: number;
+  vy?: number;
+  fx?: number | null;
+  fy?: number | null;
 }
-type SimLink = SimulationLinkDatum<SimNode>;
+interface SimLink { source: SimNode; target: SimNode }
+
+/** A view change asked for while the layout is still settling. */
+type PendingView = { kind: 'fit'; padding: number } | { kind: 'center'; id: string; zoom?: number };
 
 export interface GraphViewOptions {
   onOpen: (id: string) => void;
@@ -69,8 +68,13 @@ function readTheme(el: Element | null = null): Theme {
 export class GraphView {
   readonly canvas = document.createElement('canvas');
   private ctx: CanvasRenderingContext2D;
-  private sim: Simulation<SimNode, SimLink>;
+  private worker = new Worker(new URL('./graph-layout.worker.ts', import.meta.url), { type: 'module' });
+  /** Tags each `set`, so positions still in flight for an older graph are dropped. */
+  private generation = 0;
+  private settling = false;
+  private pendingView: PendingView | null = null;
   private nodes: SimNode[] = [];
+  private indexOf = new Map<string, number>();
   private links: SimLink[] = [];
   private byId = new Map<string, SimNode>();
   private neighbours = new Map<string, Set<string>>();
@@ -90,14 +94,7 @@ export class GraphView {
     this.canvas.style.cssText = 'display: block; width: 100%; height: 100%; touch-action: none; cursor: grab;';
     container.appendChild(this.canvas);
     this.ctx = this.canvas.getContext('2d')!;
-    this.sim = forceSimulation<SimNode, SimLink>()
-      .force('link', forceLink<SimNode, SimLink>().id((n) => n.id).distance(60).strength(0.4))
-      .force('charge', forceManyBody<SimNode>().strength(-180).distanceMax(400))
-      .force('collide', forceCollide<SimNode>().radius((n) => n.radius + 4))
-      // Weak pulls to the origin keep separate clusters on screen.
-      .force('x', forceX<SimNode>(0).strength(0.04))
-      .force('y', forceY<SimNode>(0).strength(0.04))
-      .on('tick', () => this.requestDraw());
+    this.worker.onmessage = (e: MessageEvent<LayoutResponse>) => this.onLayout(e.data);
 
     const resize = new ResizeObserver(() => this.resize());
     resize.observe(this.canvas);
@@ -149,21 +146,36 @@ export class GraphView {
       node.x = (base?.x ?? 0) + (Math.random() - 0.5) * 40;
       node.y = (base?.y ?? 0) + (Math.random() - 0.5) * 40;
     }
-    this.links = data.links.map((l) => ({ source: l.source, target: l.target }));
+    this.indexOf = new Map(this.nodes.map((n, i) => [n.id, i]));
+    this.links = data.links.flatMap((l) => {
+      const source = this.byId.get(l.source);
+      const target = this.byId.get(l.target);
+      return source && target ? [{ source, target }] : [];
+    });
     const fresh = previous.size === 0;
-    this.sim.nodes(this.nodes);
-    (this.sim.force('link') as ReturnType<typeof forceLink<SimNode, SimLink>>).links(this.links);
-    if (fresh) {
-      // Settle most of the layout before the first frame.
-      this.sim.alpha(1);
-      this.sim.tick(Math.min(300, 60 + this.nodes.length / 4));
-    } else if (newcomers) {
-      // Let newcomers find their place first, so fitting the view right after
-      // sees roughly where they end up.
-      this.sim.alpha(0.8);
-      this.sim.tick(80);
-    }
-    this.sim.alpha(fresh ? 0.3 : 0.6).restart();
+    this.generation++;
+    this.settling = true;
+    this.post({
+      type: 'set',
+      generation: this.generation,
+      nodes: this.nodes.map((n) => ({
+        radius: n.radius,
+        x: n.x ?? 0,
+        y: n.y ?? 0,
+        vx: n.vx ?? 0,
+        vy: n.vy ?? 0,
+        fx: n.fx ?? null,
+        fy: n.fy ?? null,
+      })),
+      links: this.links.map((l) => ({ source: this.indexOf.get(l.source.id)!, target: this.indexOf.get(l.target.id)! })),
+      // A fresh graph settles most of its layout before it moves on its own;
+      // newcomers to a graph already on screen find their place first, so a
+      // fit right after sees roughly where they end up.
+      warmup: fresh
+        ? { alpha: 1, ticks: Math.min(300, 60 + this.nodes.length / 4) }
+        : newcomers ? { alpha: 0.8, ticks: 80 } : null,
+      alpha: fresh ? 0.3 : 0.6,
+    });
     this.focusId = focusId;
     this.requestDraw();
   }
@@ -173,12 +185,15 @@ export class GraphView {
     this.requestDraw();
   }
 
-  /** Smoothly bring `id` to the middle of the view. */
+  /** Smoothly bring `id` to the middle of the view. While the layout is still
+   *  settling the view follows the node, and glides there once it stops. */
   centerOn(id: string, zoom?: number): void {
-    const node = this.byId.get(id);
-    if (!node || node.x === undefined || node.y === undefined) return;
-    const k = zoom ?? this.transform.k;
-    this.animateTo({ k, x: this.width / 2 - node.x * k, y: this.height / 2 - node.y * k });
+    if (this.settling) {
+      this.pendingView = { kind: 'center', id, zoom };
+      this.applyView(this.pendingView, false);
+      return;
+    }
+    this.applyView({ kind: 'center', id, zoom }, true);
   }
 
   zoomToFit(padding = 40): void {
@@ -187,16 +202,77 @@ export class GraphView {
       return;
     }
     this.pendingFit = false;
-    if (!this.nodes.length) return;
-    const xs = this.nodes.map((n) => n.x ?? 0);
-    const ys = this.nodes.map((n) => n.y ?? 0);
-    const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    const k = Math.max(MIN_ZOOM, Math.min(2, (this.width - padding * 2) / Math.max(1, maxX - minX), (this.height - padding * 2) / Math.max(1, maxY - minY)));
-    this.animateTo({ k, x: this.width / 2 - ((minX + maxX) / 2) * k, y: this.height / 2 - ((minY + maxY) / 2) * k });
+    if (this.settling) {
+      this.pendingView = { kind: 'fit', padding };
+      this.applyView(this.pendingView, false);
+      return;
+    }
+    this.applyView({ kind: 'fit', padding }, true);
+  }
+
+  private applyView(view: PendingView, animate: boolean): void {
+    let target: { x: number; y: number; k: number } | null = null;
+    if (view.kind === 'center') {
+      const node = this.byId.get(view.id);
+      if (!node || node.x === undefined || node.y === undefined) return;
+      const k = view.zoom ?? this.transform.k;
+      target = { k, x: this.width / 2 - node.x * k, y: this.height / 2 - node.y * k };
+    } else {
+      if (!this.nodes.length || !this.width) return;
+      let [minX, maxX, minY, maxY] = [Infinity, -Infinity, Infinity, -Infinity];
+      for (const n of this.nodes) {
+        const x = n.x ?? 0;
+        const y = n.y ?? 0;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+      const { padding } = view;
+      const k = Math.max(MIN_ZOOM, Math.min(2, (this.width - padding * 2) / Math.max(1, maxX - minX), (this.height - padding * 2) / Math.max(1, maxY - minY)));
+      target = { k, x: this.width / 2 - ((minX + maxX) / 2) * k, y: this.height / 2 - ((minY + maxY) / 2) * k };
+    }
+    if (animate) {
+      this.animateTo(target);
+    } else {
+      cancelAnimationFrame(this.animation);
+      this.transform = target;
+      this.requestDraw();
+    }
+  }
+
+  private onLayout(msg: LayoutResponse): void {
+    if (msg.generation !== this.generation) return;
+    if (msg.type === 'positions') {
+      const { data } = msg;
+      this.nodes.forEach((n, i) => {
+        // The dragged node follows the pointer, not the round trip.
+        if (n.fx !== undefined && n.fx !== null && n.fy !== undefined && n.fy !== null) {
+          n.x = n.fx;
+          n.y = n.fy;
+        } else {
+          n.x = data[i * STRIDE];
+          n.y = data[i * STRIDE + 1];
+        }
+        n.vx = data[i * STRIDE + 2];
+        n.vy = data[i * STRIDE + 3];
+      });
+      if (this.settling && this.pendingView) this.applyView(this.pendingView, false);
+      this.requestDraw();
+      return;
+    }
+    this.settling = false;
+    const view = this.pendingView;
+    this.pendingView = null;
+    if (view) this.applyView(view, true);
+  }
+
+  private post(msg: LayoutRequest): void {
+    this.worker.postMessage(msg);
   }
 
   destroy(): void {
-    this.sim.stop();
+    this.worker.terminate();
     cancelAnimationFrame(this.frame);
     cancelAnimationFrame(this.animation);
     for (const o of this.observers) o.disconnect();
@@ -294,7 +370,10 @@ export class GraphView {
         const p = this.toWorld(e.clientX, e.clientY);
         drag.node.fx = p.x;
         drag.node.fy = p.y;
-        this.sim.alphaTarget(0.3).restart();
+        drag.node.x = p.x;
+        drag.node.y = p.y;
+        this.post({ type: 'drag', index: this.indexOf.get(drag.node.id)!, x: p.x, y: p.y });
+        this.requestDraw();
       } else {
         this.transform.x = drag.ox + e.clientX - drag.startX;
         this.transform.y = drag.oy + e.clientY - drag.startY;
@@ -308,7 +387,7 @@ export class GraphView {
       drag = null;
       c.style.cursor = this.hoverId ? 'pointer' : 'grab';
       if (c.hasPointerCapture(e.pointerId)) c.releasePointerCapture(e.pointerId);
-      this.sim.alphaTarget(0);
+      this.post({ type: 'release' });
       if (!node) return;
       if (moved) {
         node.pinned = true;
@@ -325,7 +404,7 @@ export class GraphView {
       node.pinned = false;
       node.fx = null;
       node.fy = null;
-      this.sim.alpha(0.3).restart();
+      this.post({ type: 'unpin', index: this.indexOf.get(node.id)! });
     });
 
     c.addEventListener('wheel', (e) => {
@@ -369,8 +448,7 @@ export class GraphView {
     ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * tx, dpr * ty);
     ctx.lineWidth = 1 / k;
     for (const link of this.links) {
-      const s = link.source as SimNode;
-      const t = link.target as SimNode;
+      const { source: s, target: t } = link;
       const active = lit !== null && (s.id === lit || t.id === lit);
       ctx.strokeStyle = active ? theme.accent : theme.link;
       ctx.globalAlpha = this.hoverId && !active ? 0.15 : active ? 0.9 : 0.6;
