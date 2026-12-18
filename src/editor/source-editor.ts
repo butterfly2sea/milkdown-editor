@@ -9,7 +9,6 @@ import {
   Compartment,
   EditorSelection,
   EditorState,
-  Transaction,
   type Extension,
 } from '@codemirror/state';
 import {
@@ -21,7 +20,6 @@ import {
   dropCursor,
 } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-import { markdown } from '@codemirror/lang-markdown';
 import { syntaxHighlighting, defaultHighlightStyle, indentOnInput } from '@codemirror/language';
 import { oneDarkHighlightStyle } from '@codemirror/theme-one-dark';
 import { highlightSelectionMatches } from '@codemirror/search';
@@ -111,10 +109,12 @@ export class SourceEditor {
   /** Only here so {@link value} can empty the undo stack; see the setter. */
   private historyCompartment = new Compartment();
   private readOnlyCompartment = new Compartment();
+  /** Markdown highlighting, filled in the first time the editor is shown: the
+   *  language pulls in the HTML, CSS and JavaScript grammars for embedded
+   *  code, which most sessions never need. */
+  private languageCompartment = new Compartment();
+  private languageLoad: Promise<void> | null = null;
   private themeObserver: MutationObserver;
-  /** Guards the update listener while `value` is assigned programmatically, so
-   *  loading a file does not look like the user typing. */
-  private applyingValue = false;
   private visible = false;
 
   constructor(host: HTMLElement, onInput: (value: string) => void) {
@@ -132,7 +132,7 @@ export class SourceEditor {
       dropCursor(),
       indentOnInput(),
       EditorView.lineWrapping,
-      markdown(),
+      this.languageCompartment.of([]),
       this.appearanceCompartment.of(appearanceFor(isDarkTheme())),
       highlightSelectionMatches(),
       cmSearchHighlight,
@@ -143,7 +143,7 @@ export class SourceEditor {
       linkCompletionExtension(),
       keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
       EditorView.updateListener.of((update) => {
-        if (update.docChanged && !this.applyingValue) {
+        if (update.docChanged) {
           onInput(update.state.doc.toString());
         }
       }),
@@ -186,24 +186,28 @@ export class SourceEditor {
    */
   set value(next: string) {
     if (next === this.value) return;
-    this.applyingValue = true;
-    try {
-      this.editorView.dispatch({
-        changes: { from: 0, to: this.editorView.state.doc.length, insert: next },
-        selection: EditorSelection.single(0),
-        annotations: Transaction.addToHistory.of(false),
-      });
-      // `history()` is backed by a module-level StateField, so handing the
-      // compartment a fresh `history()` reuses the same (still populated)
-      // field. Dropping the extension is what actually discards the stack.
-      this.editorView.dispatch({ effects: this.historyCompartment.reconfigure([]) });
-      this.editorView.dispatch({ effects: this.historyCompartment.reconfigure(history()) });
-    } finally {
-      this.applyingValue = false;
-    }
+    const view = this.editorView;
+    const loaded = view.state.update({
+      changes: { from: 0, to: view.state.doc.length, insert: next },
+      selection: EditorSelection.single(0),
+    }).state;
+    // `history()` is backed by a module-level StateField, so handing the
+    // compartment a fresh `history()` reuses the same (still populated)
+    // field. Dropping the extension is what actually discards the stack.
+    const withoutHistory = loaded.update({ effects: this.historyCompartment.reconfigure([]) }).state;
+    // A new state rather than a dispatched transaction: while the editor has
+    // not been measured since it was last hidden, a transaction maps the old
+    // viewport over the whole replacement and the view renders every line of
+    // it — about 2 s for a 1 MB document in WebKitGTK. A new state starts
+    // from a small viewport. It also bypasses the update listener, so loading
+    // a file does not look like the user typing.
+    view.setState(withoutHistory.update({ effects: this.historyCompartment.reconfigure(history()) }).state);
   }
 
   show(): void {
+    this.languageLoad ??= import('@codemirror/lang-markdown').then(({ markdown }) => {
+      this.editorView.dispatch({ effects: this.languageCompartment.reconfigure(markdown()) });
+    }).catch((err) => console.warn('[source] markdown language failed to load:', err));
     this.visible = true;
     this.wrapper.style.display = 'block';
     // The view measured itself while hidden (zero height), so line heights and
