@@ -447,31 +447,58 @@ export class GraphView {
 
     ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * tx, dpr * ty);
     ctx.lineWidth = 1 / k;
-    for (const link of this.links) {
-      const { source: s, target: t } = link;
-      const active = lit !== null && (s.id === lit || t.id === lit);
-      ctx.strokeStyle = active ? theme.accent : theme.link;
-      ctx.globalAlpha = this.hoverId && !active ? 0.15 : active ? 0.9 : 0.6;
-      ctx.beginPath();
-      ctx.moveTo(s.x ?? 0, s.y ?? 0);
-      ctx.lineTo(t.x ?? 0, t.y ?? 0);
-      ctx.stroke();
+    // One path per style rather than one stroke per edge: with thousands of
+    // edges the per-call overhead, not the pixels, is what costs the frame.
+    const quiet = new Path2D();
+    const active = new Path2D();
+    for (const { source: s, target: t } of this.links) {
+      const path = lit !== null && (s.id === lit || t.id === lit) ? active : quiet;
+      path.moveTo(s.x ?? 0, s.y ?? 0);
+      path.lineTo(t.x ?? 0, t.y ?? 0);
     }
+    ctx.strokeStyle = theme.link;
+    ctx.globalAlpha = this.hoverId ? 0.15 : 0.6;
+    ctx.stroke(quiet);
+    ctx.strokeStyle = theme.accent;
+    ctx.globalAlpha = 0.9;
+    ctx.stroke(active);
 
+    const discsByStyle = new Map<string, { color: string; alpha: number; path: Path2D }>();
+    const rings: SimNode[] = [];
     for (const node of this.nodes) {
+      // The open document is drawn last, on top of anything it overlaps.
+      if (node.id === this.focusId) continue;
+      const alpha = dimmed(node.id) ? 0.2 : 1;
+      const color = groupColor(node.group);
+      const key = `${color}|${alpha}`;
+      let style = discsByStyle.get(key);
+      if (!style) discsByStyle.set(key, style = { color, alpha, path: new Path2D() });
+      const x = node.x ?? 0;
+      const y = node.y ?? 0;
+      style.path.moveTo(x + node.radius, y);
+      style.path.arc(x, y, node.radius, 0, Math.PI * 2);
+      if (node.pinned) rings.push(node);
+    }
+    const focus = this.focusId ? this.byId.get(this.focusId) : undefined;
+    if (focus) rings.push(focus);
+    for (const { color, alpha, path } of discsByStyle.values()) {
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = color;
+      ctx.fill(path);
+    }
+    for (const node of rings) {
       ctx.globalAlpha = dimmed(node.id) ? 0.2 : 1;
-      ctx.fillStyle = node.id === this.focusId ? theme.accent : groupColor(node.group);
-      ctx.beginPath();
-      ctx.arc(node.x ?? 0, node.y ?? 0, node.radius, 0, Math.PI * 2);
-      ctx.fill();
-      if (node.id === this.focusId || node.pinned) {
-        ctx.strokeStyle = node.id === this.focusId ? theme.text : theme.muted;
-        ctx.lineWidth = (node.id === this.focusId ? 2 : 1) / k;
+      if (node.id === this.focusId) {
+        ctx.fillStyle = theme.accent;
         ctx.beginPath();
-        ctx.arc(node.x ?? 0, node.y ?? 0, node.radius + 3 / k, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.lineWidth = 1 / k;
+        ctx.arc(node.x ?? 0, node.y ?? 0, node.radius, 0, Math.PI * 2);
+        ctx.fill();
       }
+      ctx.strokeStyle = node.id === this.focusId ? theme.text : theme.muted;
+      ctx.lineWidth = (node.id === this.focusId ? 2 : 1) / k;
+      ctx.beginPath();
+      ctx.arc(node.x ?? 0, node.y ?? 0, node.radius + 3 / k, 0, Math.PI * 2);
+      ctx.stroke();
     }
 
     // Labels in screen space, so they stay crisp and readable at any zoom.
@@ -491,12 +518,14 @@ export class GraphView {
     const LINE = 15;
     // Other nodes are obstacles too: a label drawn across a node leaves the
     // halo's rim visible on the node.
-    const discs = this.nodes.map((n) => ({
-      id: n.id,
-      x: (n.x ?? 0) * k + tx,
-      y: (n.y ?? 0) * k + ty,
-      r: n.radius * k + 1,
-    }));
+    // Only nodes on screen can be under a label; checking every node made
+    // zooming into a large graph quadratic.
+    const discs = this.nodes.flatMap((n) => {
+      const x = (n.x ?? 0) * k + tx;
+      const y = (n.y ?? 0) * k + ty;
+      const r = n.radius * k + 1;
+      return x + r < -300 || x - r > this.width + 300 || y + r < -40 || y - r > this.height + 40 ? [] : [{ id: n.id, x, y, r }];
+    });
     const hitsDisc = (box: { l: number; t: number; r: number; b: number }, own: string) => discs.some((d) =>
       d.id !== own
       && Math.hypot(Math.max(box.l, Math.min(d.x, box.r)) - d.x, Math.max(box.t, Math.min(d.y, box.b)) - d.y) < d.r);
