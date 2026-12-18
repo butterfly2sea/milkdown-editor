@@ -1152,10 +1152,14 @@ export class AppCoordinator {
   // used to hang off #workspace, which left #editor-root as an empty sliver
   // beside it — and the find bar, being anchored to #editor-root, got squeezed
   // into the top-left corner and clipped.
+  // Counting words walks the whole text, about 30 ms per keystroke for a
+  // 1 MB document, so source mode counts once typing pauses.
+  let wordCountTimer: ReturnType<typeof setTimeout> | undefined;
   const sourceEditor = new SourceEditor(root, (value) => {
     const reallyChanged = fileManager.hasRealChanges(value);
     appStore.set('hasUnsavedChanges', reallyChanged);
-    statusBar.updateWordCount(value);
+    clearTimeout(wordCountTimer);
+    wordCountTimer = setTimeout(() => statusBar.updateWordCount(value), 300);
     if (reallyChanged) {
       fileManager.scheduleAutoSave(value);
     }
@@ -1190,7 +1194,10 @@ export class AppCoordinator {
     return true;
   };
 
-  eventManager.addCleanup(() => sourceEditor.destroy());
+  eventManager.addCleanup(() => {
+    clearTimeout(wordCountTimer);
+    sourceEditor.destroy();
+  });
 
   // -- Status bar callbacks --
 
